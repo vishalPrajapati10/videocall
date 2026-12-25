@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Random Video Call Demo (WebRTC + Socket.io)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0b1020;
+      color: #f1f5f9;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 16px;
+    }
+    header {
+      width: 100%;
+      max-width: 960px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    h1 { font-size: 1.2rem; font-weight: 700; }
+    .badge {
+      background: #1e293b;
+      border: 1px solid #334155;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      color: #94a3b8;
+    }
+    .badge strong { color: #38bdf8; }
+    .status-bar {
+      width: 100%;
+      max-width: 960px;
+      background: #131b31;
+      border: 1px solid #24304f;
+      border-radius: 10px;
+      padding: 10px 14px;
+      margin-bottom: 14px;
+      font-size: 0.92rem;
+      color: #cbd5e1;
+    }
+    .videos {
+      width: 100%;
+      max-width: 960px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+    .video-card {
+      position: relative;
+      background: #020617;
+      border: 1px solid #1e293b;
+      border-radius: 14px;
+      overflow: hidden;
+      aspect-ratio: 16 / 10;
+    }
+    video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    #localVideo { transform: scaleX(-1); }
+    .label {
+      position: absolute;
+      left: 10px;
+      bottom: 10px;
+      background: rgba(2, 6, 23, 0.72);
+      padding: 4px 10px;
+      border-radius: 8px;
+      font-size: 0.8rem;
+      color: #e2e8f0;
+    }
+    .controls {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    button {
+      border: none;
+      border-radius: 10px;
+      padding: 11px 18px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      color: #fff;
+      transition: opacity 0.15s ease;
+    }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-start { background: #16a34a; }
+    .btn-next { background: #2563eb; }
+    .btn-stop { background: #dc2626; }
+    .btn-toggle { background: #334155; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Random Video Call Demo</h1>
+    <div class="badge">Online: <strong id="onlineCount">0</strong> | In Call: <strong id="callCount">0</strong></div>
+  </header>
+
+  <div class="status-bar" id="status">Click "Start Random Call" to allow camera/mic and match with a random person.</div>
+
+  <div class="videos">
+    <div class="video-card">
+      <video id="localVideo" autoplay playsinline muted></video>
+      <span class="label">You</span>
+    </div>
+    <div class="video-card">
+      <video id="remoteVideo" autoplay playsinline></video>
+      <span class="label">Random Partner</span>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button id="startBtn" class="btn-start">Start Random Call</button>
+    <button id="nextBtn" class="btn-next" disabled>Next Partner</button>
+    <button id="stopBtn" class="btn-stop" disabled>Stop</button>
+    <button id="muteBtn" class="btn-toggle" disabled>Mute Mic</button>
+    <button id="camBtn" class="btn-toggle" disabled>Camera Off</button>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const socket = io();
+    const rtcConfig = {
+      iceServers: [
+        { urls: 'stun:stun.l.google.com:19302' },
+        { urls: 'stun:stun1.l.google.com:19302' }
+      ]
+    };
+
+    const statusEl = document.getElementById('status');
+    const onlineEl = document.getElementById('onlineCount');
+    const callEl = document.getElementById('callCount');
+    const localVideo = document.getElementById('localVideo');
+    const remoteVideo = document.getElementById('remoteVideo');
+
+    const startBtn = document.getElementById('startBtn');
+    const nextBtn = document.getElementById('nextBtn');
+    const stopBtn = document.getElementById('stopBtn');
+    const muteBtn = document.getElementById('muteBtn');
+    const camBtn = document.getElementById('camBtn');
+
+    let localStream = null;
+    let peerConnection = null;
+    let pendingCandidates = [];
+    let isMuted = false;
+    let isCamOff = false;
+
+    function setStatus(text) {
+      statusEl.textContent = text;
+    }
+
+    async function ensureLocalMedia() {
+      if (localStream) return localStream;
+      localStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'user' },
+        audio: true
+      });
+      localVideo.srcObject = localStream;
+      muteBtn.disabled = false;
+      camBtn.disabled = false;
+      return localStream;
+    }
+
+    function cleanupPeer() {
+      if (peerConnection) {
+        peerConnection.onicecandidate = null;
+        peerConnection.ontrack = null;
+        peerConnection.close();
+        peerConnection = null;
+      }
+      pendingCandidates = [];
+      remoteVideo.srcObject = null;
+    }
+
+    function createPeerConnection() {
+      cleanupPeer();
+      peerConnection = new RTCPeerConnection(rtcConfig);
+
+      if (localStream) {
+        localStream.getTracks().forEach((track) => {
+          peerConnection.addTrack(track, localStream);
+        });
+      }
+
+      peerConnection.ontrack = (event) => {
+        if (event.streams && event.streams[0]) {
+          remoteVideo.srcObject = event.streams[0];
+        }
+      };
+
+      peerConnection.onicecandidate = (event) => {
+        if (event.candidate) {
+          socket.emit('ice_candidate', { candidate: event.candidate });
+        }
+      };
+
+      peerConnection.onconnectionstatechange = () => {
+        if (!peerConnection) return;
+        if (peerConnection.connectionState === 'connected') {
+          setStatus('Connected to random partner!');
+        }
+      };
+
+      return peerConnection;
+    }
+
+    async function flushPendingCandidates() {
+      if (!peerConnection || !peerConnection.remoteDescription) return;
+      while (pendingCandidates.length > 0) {
+        const candidate = pendingCandidates.shift();
+        await peerConnection.addIceCandidate(new RTCIceCandidate(candidate));
+      }
+    }
+
+    socket.on('stats', (stats) => {
+      onlineEl.textContent = stats.online;
+      callEl.textContent = stats.activeCalls;
+    });
+
+    socket.on('waiting', (data) => {
+      cleanupPeer();
+      setStatus(data.message || 'Searching for a random partner...');
+    });
+
+    socket.on('matched', async ({ partnerId, initiator }) => {
+      setStatus(`Matched (${partnerId.slice(0, 6)}...). Connecting video...`);
+      const pc = createPeerConnection();
+      if (initiator) {
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        socket.emit('offer', { sdp: offer });
+      }
+    });
+
+    socket.on('offer', async ({ sdp }) => {
+      const pc = peerConnection || createPeerConnection();
+      await pc.setRemoteDescription(new RTCSessionDescription(sdp));
+      await flushPendingCandidates();
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      socket.emit('answer', { sdp: answer });
+    });
+
+    socket.on('answer', async ({ sdp }) => {
+      if (!peerConnection) return;
+      await peerConnection.setRemoteDescription(new RTCSessionDescription(sdp));
+      await flushPendingCandidates();
+    });
+
+    socket.on('ice_candidate', async ({ candidate }) => {
+      if (!candidate) return;
+      if (peerConnection && peerConnection.remoteDescription) {
+        await peerConnection.addIceCandidate(new RTCIceCandidate(candidate));
+      } else {
+        pendingCandidates.push(candidate);
+      }
+    });
+
+    socket.on('partner_left', () => {
+      cleanupPeer();
+      setStatus('Partner left. Click "Next Partner" to find someone new.');
+    });
+
+    socket.on('stopped', () => {
+      cleanupPeer();
+      setStatus('Call stopped.');
+    });
+
+    startBtn.addEventListener('click', async () => {
+      try {
+        await ensureLocalMedia();
+        startBtn.disabled = true;
+        nextBtn.disabled = false;
+        stopBtn.disabled = false;
+        socket.emit('find_partner');
+      } catch (err) {
+        setStatus('Camera/Microphone permission denied: ' + err.message);
+      }
+    });
+
+    nextBtn.addEventListener('click', () => {
+      cleanupPeer();
+      socket.emit('skip');
+    });
+
+    stopBtn.addEventListener('click', () => {
+      cleanupPeer();
+      socket.emit('stop');
+      startBtn.disabled = false;
+      nextBtn.disabled = true;
+      stopBtn.disabled = true;
+    });
+
+    muteBtn.addEventListener('click', () => {
+      if (!localStream) return;
+      isMuted = !isMuted;
+      localStream.getAudioTracks().forEach((t) => (t.enabled = !isMuted));
+      muteBtn.textContent = isMuted ? 'Unmute Mic' : 'Mute Mic';
+    });
+
+    camBtn.addEventListener('click', () => {
+      if (!localStream) return;
+      isCamOff = !isCamOff;
+      localStream.getVideoTracks().forEach((t) => (t.enabled = !isCamOff));
+      camBtn.textContent = isCamOff ? 'Camera On' : 'Camera Off';
+    });
+  </script>
+</body>
+</html>
