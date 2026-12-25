@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VideoCall & Chat — Backend Dashboard</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0b1020;
+      color: #f1f5f9;
+      padding: 20px;
+      min-height: 100vh;
+    }
+    .container { max-width: 1180px; margin: 0 auto; }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    h1 { font-size: 1.4rem; font-weight: 700; }
+    .header-actions { display: flex; align-items: center; gap: 10px; }
+    .pill {
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      background: #132a1e;
+      color: #4ade80;
+      border: 1px solid #166534;
+    }
+    .pill.offline {
+      background: #2a1313;
+      color: #f87171;
+      border-color: #7f1d1d;
+    }
+    button, a.btn {
+      background: #2563eb;
+      color: #fff;
+      border: none;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+    }
+    a.btn.secondary { background: #334155; }
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    .kpi {
+      background: #131b31;
+      border: 1px solid #24304f;
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .kpi-label { font-size: 0.8rem; color: #94a3b8; margin-bottom: 6px; }
+    .kpi-value { font-size: 1.6rem; font-weight: 700; color: #38bdf8; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+    .card {
+      background: #131b31;
+      border: 1px solid #24304f;
+      border-radius: 12px;
+      padding: 16px;
+      overflow: hidden;
+    }
+    .card h2 {
+      font-size: 1rem;
+      font-weight: 600;
+      margin-bottom: 12px;
+      color: #e2e8f0;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    th, td {
+      text-align: left;
+      padding: 8px 6px;
+      border-bottom: 1px solid #1e293b;
+    }
+    th { color: #94a3b8; font-weight: 600; }
+    .status-tag {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      background: #1e293b;
+      color: #38bdf8;
+    }
+    .status-tag.call { background: #14532d; color: #4ade80; }
+    .status-tag.wait { background: #422006; color: #facc15; }
+    .events-list {
+      max-height: 280px;
+      overflow-y: auto;
+      font-size: 0.84rem;
+    }
+    .event-item {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 7px 0;
+      border-bottom: 1px solid #1e293b;
+    }
+    .event-type { color: #38bdf8; font-weight: 600; min-width: 110px; }
+    .event-detail { color: #e2e8f0; flex: 1; }
+    .event-time { color: #64748b; font-size: 0.78rem; }
+    .empty { color: #64748b; font-size: 0.85rem; padding: 12px 0; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>VideoCall &amp; Chat — Live Backend Dashboard</h1>
+      <div class="header-actions">
+        <span id="connPill" class="pill">Live Connected</span>
+        <button id="refreshBtn">Refresh</button>
+        <a class="btn secondary" href="/">Open Web Demo</a>
+      </div>
+    </header>
+
+    <section class="kpis">
+      <div class="kpi">
+        <div class="kpi-label">Online Users</div>
+        <div class="kpi-value" id="kpiOnline">0</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Active Calls</div>
+        <div class="kpi-value" id="kpiActiveCalls">0</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Waiting Queue</div>
+        <div class="kpi-value" id="kpiWaiting">0</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Total Calls</div>
+        <div class="kpi-value" id="kpiTotalCalls">0</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Total Messages</div>
+        <div class="kpi-value" id="kpiTotalMessages">0</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Server Uptime</div>
+        <div class="kpi-value" id="kpiUptime">00:00:00</div>
+      </div>
+    </section>
+
+    <section class="grid">
+      <div class="card">
+        <h2>Live Online Users</h2>
+        <div id="usersContainer"></div>
+      </div>
+      <div class="card">
+        <h2>Active Calls</h2>
+        <div id="callsContainer"></div>
+      </div>
+    </section>
+
+    <section class="grid">
+      <div class="card">
+        <h2>Random Waiting Queue</h2>
+        <div id="waitingContainer"></div>
+      </div>
+      <div class="card">
+        <h2>Recent Live Events</h2>
+        <div id="eventsContainer" class="events-list"></div>
+      </div>
+    </section>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const socket = io({ query: { role: 'dashboard' } });
+    let lastSnapshot = null;
+
+    function formatDuration(sec) {
+      const s = Math.max(0, Math.floor(sec));
+      const h = String(Math.floor(s / 3600)).padStart(2, '0');
+      const m = String(Math.floor((s % 3600) / 60)).padStart(2, '0');
+      const rem = String(s % 60).padStart(2, '0');
+      return `${h}:${m}:${rem}`;
+    }
+
+    function formatTime(ts) {
+      return new Date(ts).toLocaleTimeString();
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    function renderSnapshot(data) {
+      if (!data) return;
+      lastSnapshot = data;
+
+      document.getElementById('kpiOnline').textContent = data.counts.onlineUsers;
+      document.getElementById('kpiActiveCalls').textContent = data.counts.activeCalls;
+      document.getElementById('kpiWaiting').textContent = data.counts.waitingQueue;
+      document.getElementById('kpiTotalCalls').textContent = data.counts.totalCalls;
+      document.getElementById('kpiTotalMessages').textContent = data.counts.totalMessages;
+      document.getElementById('kpiUptime').textContent = formatDuration((Date.now() - data.serverStartedAt) / 1000);
+
+      // Users table
+      const usersEl = document.getElementById('usersContainer');
+      if (!data.users.length) {
+        usersEl.innerHTML = '<div class="empty">No users connected right now.</div>';
+      } else {
+        usersEl.innerHTML = `
+          <table>
+            <thead><tr><th>User ID</th><th>Status</th><th>Connected At</th></tr></thead>
+            <tbody>
+              ${data.users.map(u => {
+                const cls = u.status === 'In Call' ? 'call' : (u.status === 'Waiting' ? 'wait' : '');
+                return `<tr>
+                  <td>${escapeHtml(u.userId)}</td>
+                  <td><span class="status-tag ${cls}">${escapeHtml(u.status)}</span></td>
+                  <td>${formatTime(u.connectedAt)}</td>
+                </tr>`;
+              }).join('')}
+            </tbody>
+          </table>`;
+      }
+
+      // Active calls table
+      const callsEl = document.getElementById('callsContainer');
+      if (!data.activeCalls.length) {
+        callsEl.innerHTML = '<div class="empty">No active calls right now.</div>';
+      } else {
+        callsEl.innerHTML = `
+          <table>
+            <thead><tr><th>Users</th><th>Mode</th><th>Duration</th></tr></thead>
+            <tbody>
+              ${data.activeCalls.map(c => `<tr>
+                <td>${escapeHtml(c.userA)} &harr; ${escapeHtml(c.userB)}</td>
+                <td>${escapeHtml(c.mode)}</td>
+                <td>${formatDuration((Date.now() - c.startedAt) / 1000)}</td>
+              </tr>`).join('')}
+            </tbody>
+          </table>`;
+      }
+
+      // Waiting queue
+      const waitEl = document.getElementById('waitingContainer');
+      if (!data.waiting.length) {
+        waitEl.innerHTML = '<div class="empty">Waiting queue is empty.</div>';
+      } else {
+        waitEl.innerHTML = `
+          <table>
+            <thead><tr><th>#</th><th>User ID</th></tr></thead>
+            <tbody>
+              ${data.waiting.map((w, i) => `<tr><td>${i + 1}</td><td>${escapeHtml(w.userId)}</td></tr>`).join('')}
+            </tbody>
+          </table>`;
+      }
+
+      // Recent events
+      const eventsEl = document.getElementById('eventsContainer');
+      if (!data.recentEvents.length) {
+        eventsEl.innerHTML = '<div class="empty">No events recorded yet.</div>';
+      } else {
+        eventsEl.innerHTML = data.recentEvents.map(ev => `
+          <div class="event-item">
+            <span class="event-type">${escapeHtml(ev.type)}</span>
+            <span class="event-detail">${escapeHtml(ev.detail)}</span>
+            <span class="event-time">${formatTime(ev.timestamp)}</span>
+          </div>`).join('');
+      }
+    }
+
+    socket.on('connect', () => {
+      const pill = document.getElementById('connPill');
+      pill.textContent = 'Live Connected';
+      pill.classList.remove('offline');
+    });
+
+    socket.on('disconnect', () => {
+      const pill = document.getElementById('connPill');
+      pill.textContent = 'Disconnected';
+      pill.classList.add('offline');
+    });
+
+    socket.on('dashboard_update', renderSnapshot);
+
+    document.getElementById('refreshBtn').addEventListener('click', async () => {
+      const res = await fetch('/api/dashboard');
+      const data = await res.json();
+      renderSnapshot(data);
+    });
+
+    // Tick uptime and active call durations every second
+    setInterval(() => {
+      if (lastSnapshot) renderSnapshot(lastSnapshot);
+    }, 1000);
+  </script>
+</body>
+</html>

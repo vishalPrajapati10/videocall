@@ -14,4 +14,8 @@ Real-time **1-to-1 Video/Audio Call** & **Random Matchmaking** signaling server 
 npm install
 npm start
 ```
-Server runs on `http://localhost:3000` (health check: `GET /health`).
+Server runs on `http://localhost:3000`:
+- Web Demo: `http://localhost:3000/`
+- Live Admin Dashboard: `http://localhost:3000/dashboard`
+- Dashboard JSON API: `GET /api/dashboard`
+- Health Check: `GET /health`

@@ -28,12 +28,80 @@ const socketToUser = new Map();
 // Pending ringing calls: calleeSocketId -> { fromSocketId, fromUserId, callType }
 const pendingCalls = new Map();
 
+// Dashboard tracking state
+const serverStartedAt = Date.now();
+let totalCallsCount = 0;
+let totalMessagesCount = 0;
+const userConnectedAt = new Map(); // socketId -> timestamp
+const activeCallMeta = new Map();  // pairKey -> { userA, userB, mode, startedAt }
+const recentEvents = [];           // capped at 50 entries
+
+function getPairKey(socketA, socketB) {
+  return socketA < socketB ? `${socketA}:${socketB}` : `${socketB}:${socketA}`;
+}
+
+function logEvent(type, detail) {
+  recentEvents.unshift({
+    id: Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+    type,
+    detail,
+    timestamp: Date.now()
+  });
+  if (recentEvents.length > 50) {
+    recentEvents.length = 50;
+  }
+}
+
 function generateUserId() {
   return 'user_' + Math.floor(1000 + Math.random() * 9000);
 }
 
 function getOnlineUserIds() {
   return Array.from(userToSocket.keys());
+}
+
+function getSocketStatus(socketId) {
+  if (activePairs.has(socketId)) return 'In Call';
+  if (waitingQueue.includes(socketId)) return 'Waiting';
+  if (pendingCalls.has(socketId)) return 'Ringing';
+  return 'Online';
+}
+
+function buildDashboardSnapshot() {
+  const users = [];
+  for (const [socketId, userId] of socketToUser.entries()) {
+    users.push({
+      userId,
+      socketId,
+      status: getSocketStatus(socketId),
+      connectedAt: userConnectedAt.get(socketId) || serverStartedAt
+    });
+  }
+
+  const waiting = waitingQueue.map((sid) => ({
+    socketId: sid,
+    userId: socketToUser.get(sid) || sid
+  }));
+
+  return {
+    serverStartedAt,
+    uptimeSeconds: Math.floor((Date.now() - serverStartedAt) / 1000),
+    counts: {
+      onlineUsers: users.length,
+      activeCalls: activePairs.size / 2,
+      waitingQueue: waiting.length,
+      totalCalls: totalCallsCount,
+      totalMessages: totalMessagesCount
+    },
+    users,
+    activeCalls: Array.from(activeCallMeta.values()),
+    waiting,
+    recentEvents
+  };
+}
+
+function emitDashboardUpdate() {
+  io.to('dashboard').emit('dashboard_update', buildDashboardSnapshot());
 }
 
 function removeFromQueue(socketId) {
@@ -65,6 +133,7 @@ function unpairSocket(socketId, eventName = 'partner_left') {
 
   activePairs.delete(socketId);
   activePairs.delete(partnerId);
+  activeCallMeta.delete(getPairKey(socketId, partnerId));
 
   const partnerSocket = io.sockets.sockets.get(partnerId);
   if (partnerSocket) {
@@ -86,15 +155,26 @@ function matchRandomUsers(socket) {
     const partnerSocket = io.sockets.sockets.get(partnerId);
     if (!partnerSocket || !partnerSocket.connected) continue;
 
+    const userA = socketToUser.get(partnerId) || partnerId;
+    const userB = socketToUser.get(socket.id) || socket.id;
+
     activePairs.set(socket.id, partnerId);
     activePairs.set(partnerId, socket.id);
+    activeCallMeta.set(getPairKey(socket.id, partnerId), {
+      userA,
+      userB,
+      mode: 'Random Video',
+      startedAt: Date.now()
+    });
+    totalCallsCount++;
+    logEvent('matched', `${userA} <-> ${userB} (Random Video)`);
 
     partnerSocket.emit('matched', {
-      partnerId: socketToUser.get(socket.id) || socket.id,
+      partnerId: userB,
       initiator: true
     });
     socket.emit('matched', {
-      partnerId: socketToUser.get(partnerId) || partnerId,
+      partnerId: userA,
       initiator: false
     });
     return;
@@ -106,28 +186,46 @@ function matchRandomUsers(socket) {
 
 function broadcastStats() {
   io.emit('stats', {
-    online: io.sockets.sockets.size,
+    online: userToSocket.size,
     waiting: waitingQueue.length,
     activeCalls: activePairs.size / 2,
     onlineUsers: getOnlineUserIds()
   });
+  emitDashboardUpdate();
 }
 
 app.get('/health', (req, res) => {
   res.json({
     status: 'ok',
-    online: io.sockets.sockets.size,
+    online: userToSocket.size,
     waiting: waitingQueue.length,
     activeCalls: activePairs.size / 2,
     onlineUsers: getOnlineUserIds()
   });
 });
 
+app.get('/api/dashboard', (req, res) => {
+  res.json(buildDashboardSnapshot());
+});
+
+app.get('/dashboard', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'dashboard.html'));
+});
+
 io.on('connection', (socket) => {
+  // Allow dashboard viewers to connect without appearing as a callable user
+  if (socket.handshake.query?.role === 'dashboard') {
+    socket.join('dashboard');
+    socket.emit('dashboard_update', buildDashboardSnapshot());
+    return;
+  }
+
   const defaultId = generateUserId();
   userToSocket.set(defaultId, socket.id);
   socketToUser.set(socket.id, defaultId);
+  userConnectedAt.set(socket.id, Date.now());
   console.log(`[connect] ${socket.id} (${defaultId})`);
+  logEvent('connect', `${defaultId} connected`);
 
   socket.emit('registered', {
     userId: defaultId,
@@ -135,7 +233,6 @@ io.on('connection', (socket) => {
   });
   broadcastStats();
 
-  // Register custom userId for 1-to-1 calling
   socket.on('register', (payload) => {
     const requestedId = String(payload?.userId || '').trim();
     if (!requestedId) return;
@@ -151,6 +248,7 @@ io.on('connection', (socket) => {
 
     userToSocket.set(requestedId, socket.id);
     socketToUser.set(socket.id, requestedId);
+    logEvent('register', `${oldId} -> ${requestedId}`);
     socket.emit('registered', {
       userId: requestedId,
       onlineUsers: getOnlineUserIds()
@@ -158,7 +256,6 @@ io.on('connection', (socket) => {
     broadcastStats();
   });
 
-  // 1-to-1 Direct Outgoing Call
   socket.on('call_user', (payload) => {
     const targetUserId = String(payload?.to || '').trim();
     const callType = payload?.callType === 'audio' ? 'audio' : 'video';
@@ -189,12 +286,13 @@ io.on('connection', (socket) => {
       fromUserId: callerUserId,
       callType
     });
+    logEvent('call_user', `${callerUserId} calling ${targetUserId} (${callType})`);
+    emitDashboardUpdate();
 
     socket.emit('outgoing_call', { to: targetUserId, callType });
     targetSocket.emit('incoming_call', { from: callerUserId, callType });
   });
 
-  // Accept Incoming 1-to-1 Call
   socket.on('accept_call', (payload) => {
     const pending = pendingCalls.get(socket.id);
     const callerSocketId = pending?.fromSocketId || userToSocket.get(String(payload?.to || '').trim());
@@ -216,7 +314,15 @@ io.on('connection', (socket) => {
     const calleeUserId = socketToUser.get(socket.id) || socket.id;
     const callerUserId = socketToUser.get(callerSocketId) || callerSocketId;
 
-    // Caller creates WebRTC offer
+    activeCallMeta.set(getPairKey(socket.id, callerSocketId), {
+      userA: callerUserId,
+      userB: calleeUserId,
+      mode: callType === 'audio' ? 'Direct Audio' : 'Direct Video',
+      startedAt: Date.now()
+    });
+    totalCallsCount++;
+    logEvent('call_accepted', `${callerUserId} <-> ${calleeUserId} (${callType})`);
+
     callerSocket.emit('call_accepted', {
       partnerId: calleeUserId,
       callType,
@@ -230,43 +336,46 @@ io.on('connection', (socket) => {
     broadcastStats();
   });
 
-  // Reject Incoming Call
   socket.on('reject_call', () => {
     const pending = pendingCalls.get(socket.id);
     if (!pending) return;
     pendingCalls.delete(socket.id);
+    const calleeId = socketToUser.get(socket.id) || socket.id;
+    logEvent('call_rejected', `${calleeId} rejected ${pending.fromUserId}`);
+    emitDashboardUpdate();
     const callerSocket = io.sockets.sockets.get(pending.fromSocketId);
-    callerSocket?.emit('call_rejected', {
-      from: socketToUser.get(socket.id) || socket.id
-    });
+    callerSocket?.emit('call_rejected', { from: calleeId });
   });
 
-  // Cancel Outgoing Call before answer
   socket.on('cancel_call', () => {
     clearPendingCallFor(socket.id);
+    emitDashboardUpdate();
   });
 
-  // End Active 1-to-1 Call
   socket.on('end_call', () => {
+    const userId = socketToUser.get(socket.id) || socket.id;
     removeFromQueue(socket.id);
     clearPendingCallFor(socket.id);
     unpairSocket(socket.id, 'call_ended');
-    socket.emit('call_ended', { from: socketToUser.get(socket.id) || socket.id });
+    logEvent('call_ended', `${userId} ended call`);
+    socket.emit('call_ended', { from: userId });
     broadcastStats();
   });
 
-  // Switch Audio <-> Video mid-call
   socket.on('switch_call_type', (payload) => {
     const partnerId = activePairs.get(socket.id);
     if (!partnerId) return;
     const callType = payload?.callType === 'audio' ? 'audio' : 'video';
-    io.to(partnerId).emit('call_type_changed', {
-      from: socketToUser.get(socket.id) || socket.id,
-      callType
-    });
+    const userId = socketToUser.get(socket.id) || socket.id;
+    const meta = activeCallMeta.get(getPairKey(socket.id, partnerId));
+    if (meta) {
+      meta.mode = callType === 'audio' ? 'Audio' : 'Video';
+    }
+    logEvent('switch_call_type', `${userId} switched to ${callType}`);
+    emitDashboardUpdate();
+    io.to(partnerId).emit('call_type_changed', { from: userId, callType });
   });
 
-  // Random 1-to-1 Matchmaking
   socket.on('find_partner', () => {
     matchRandomUsers(socket);
     broadcastStats();
@@ -284,7 +393,6 @@ io.on('connection', (socket) => {
     broadcastStats();
   });
 
-  // WebRTC Signaling Relays
   socket.on('offer', (payload) => {
     const partnerId = activePairs.get(socket.id);
     if (!partnerId) return;
@@ -315,13 +423,16 @@ io.on('connection', (socket) => {
   socket.on('chat_message', (payload) => {
     const partnerId = activePairs.get(socket.id);
     if (!partnerId || !payload?.text) return;
+    const fromUserId = socketToUser.get(socket.id) || socket.id;
+    totalMessagesCount++;
+    logEvent('in_call_chat', `${fromUserId} sent in-call message`);
+    emitDashboardUpdate();
     io.to(partnerId).emit('chat_message', {
-      from: socketToUser.get(socket.id) || socket.id,
+      from: fromUserId,
       text: String(payload.text).slice(0, 500)
     });
   });
 
-  // Direct 1-to-1 private chat between live users
   socket.on('private_message', (payload) => {
     const targetUserId = String(payload?.to || '').trim();
     const text = String(payload?.text || '').trim().slice(0, 1000);
@@ -335,6 +446,9 @@ io.on('connection', (socket) => {
     }
 
     const fromUserId = socketToUser.get(socket.id) || socket.id;
+    totalMessagesCount++;
+    logEvent('private_message', `${fromUserId} -> ${targetUserId}`);
+    emitDashboardUpdate();
     targetSocket.emit('private_message', {
       from: fromUserId,
       to: targetUserId,
@@ -345,13 +459,15 @@ io.on('connection', (socket) => {
 
   socket.on('disconnect', () => {
     console.log(`[disconnect] ${socket.id}`);
+    const userId = socketToUser.get(socket.id);
     removeFromQueue(socket.id);
     clearPendingCallFor(socket.id);
     unpairSocket(socket.id, 'partner_left');
-    const userId = socketToUser.get(socket.id);
+    userConnectedAt.delete(socket.id);
     if (userId) {
       userToSocket.delete(userId);
       socketToUser.delete(socket.id);
+      logEvent('disconnect', `${userId} disconnected`);
     }
     broadcastStats();
   });
