@@ -321,6 +321,28 @@ io.on('connection', (socket) => {
     });
   });
 
+  // Direct 1-to-1 private chat between live users
+  socket.on('private_message', (payload) => {
+    const targetUserId = String(payload?.to || '').trim();
+    const text = String(payload?.text || '').trim().slice(0, 1000);
+    if (!targetUserId || !text) return;
+
+    const targetSocketId = userToSocket.get(targetUserId);
+    const targetSocket = targetSocketId ? io.sockets.sockets.get(targetSocketId) : null;
+    if (!targetSocket || !targetSocket.connected) {
+      socket.emit('call_error', { message: `User "${targetUserId}" is offline.` });
+      return;
+    }
+
+    const fromUserId = socketToUser.get(socket.id) || socket.id;
+    targetSocket.emit('private_message', {
+      from: fromUserId,
+      to: targetUserId,
+      text,
+      timestamp: Date.now()
+    });
+  });
+
   socket.on('disconnect', () => {
     console.log(`[disconnect] ${socket.id}`);
     removeFromQueue(socket.id);
