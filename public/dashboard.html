@@ -418,8 +418,8 @@
             <span>API: <code>/api/media?type=photo&amp;category=normal</code></span>
           </div>
           <div class="media-upload-row">
-            <input type="file" id="normalPhotoInput" accept="image/*" />
-            <button id="uploadNormalPhotoBtn" class="btn">Upload Normal Photo</button>
+            <input type="file" id="normalPhotoInput" accept="image/*" multiple />
+            <button id="uploadNormalPhotoBtn" class="btn">Upload Normal Photos</button>
             <span id="normalPhotoStatus" class="quota-sub" style="margin-top:0;"></span>
           </div>
           <div id="normalPhotosGrid" class="media-grid"></div>
@@ -431,8 +431,8 @@
             <span>API: <code>/api/media?type=photo&amp;category=adult</code></span>
           </div>
           <div class="media-upload-row">
-            <input type="file" id="adultPhotoInput" accept="image/*" />
-            <button id="uploadAdultPhotoBtn" class="btn">Upload Adult Photo</button>
+            <input type="file" id="adultPhotoInput" accept="image/*" multiple />
+            <button id="uploadAdultPhotoBtn" class="btn">Upload Adult Photos</button>
             <span id="adultPhotoStatus" class="quota-sub" style="margin-top:0;"></span>
           </div>
           <div id="adultPhotosGrid" class="media-grid"></div>
@@ -449,8 +449,8 @@
             <span>API: <code>/api/media?type=video&amp;category=normal</code></span>
           </div>
           <div class="media-upload-row">
-            <input type="file" id="normalVideoInput" accept="video/*" />
-            <button id="uploadNormalVideoBtn" class="btn">Upload Normal Video</button>
+            <input type="file" id="normalVideoInput" accept="video/*" multiple />
+            <button id="uploadNormalVideoBtn" class="btn">Upload Normal Videos</button>
             <span id="normalVideoStatus" class="quota-sub" style="margin-top:0;"></span>
           </div>
           <div id="normalVideosGrid" class="media-grid"></div>
@@ -462,8 +462,8 @@
             <span>API: <code>/api/media?type=video&amp;category=adult</code></span>
           </div>
           <div class="media-upload-row">
-            <input type="file" id="adultVideoInput" accept="video/*" />
-            <button id="uploadAdultVideoBtn" class="btn">Upload Adult Video</button>
+            <input type="file" id="adultVideoInput" accept="video/*" multiple />
+            <button id="uploadAdultVideoBtn" class="btn">Upload Adult Videos</button>
             <span id="adultVideoStatus" class="quota-sub" style="margin-top:0;"></span>
           </div>
           <div id="adultVideosGrid" class="media-grid"></div>
@@ -685,19 +685,21 @@
     async function uploadFile(inputId, category, statusId) {
       const input = document.getElementById(inputId);
       const status = document.getElementById(statusId);
-      if (!input.files || !input.files[0]) {
-        status.textContent = 'Select a file first.';
+      if (!input.files || !input.files.length) {
+        status.textContent = 'Select one or more files first.';
         return;
       }
       const formData = new FormData();
       formData.append('category', category);
-      formData.append('file', input.files[0]);
-      status.textContent = 'Uploading...';
+      for (const file of input.files) {
+        formData.append('files', file);
+      }
+      status.textContent = `Uploading ${input.files.length} file(s)...`;
       try {
         const res = await fetch('/api/media/upload', { method: 'POST', body: formData });
         const data = await res.json();
         if (data.status === 'ok') {
-          status.textContent = `Uploaded (${category})!`;
+          status.textContent = `Uploaded ${data.count || 1} file(s) (${category})!`;
           input.value = '';
           loadMedia();
         } else {

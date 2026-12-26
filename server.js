@@ -373,35 +373,43 @@ app.get('/api/media', (req, res) => {
   });
 });
 
-app.post('/api/media/upload', upload.single('file'), (req, res) => {
-  if (!req.file) {
-    return res.status(400).json({ status: 'error', message: 'No photo or video file uploaded.' });
+app.post('/api/media/upload', upload.any(), (req, res) => {
+  const files = req.files || [];
+  if (!files.length) {
+    return res.status(400).json({ status: 'error', message: 'No photo or video files uploaded.' });
   }
-  const type = req.file.mimetype.startsWith('video/') ? 'video' : 'photo';
   const rawCategory = String(req.body?.category || req.query?.category || 'normal').toLowerCase();
   const category = rawCategory === 'adult' ? 'adult' : 'normal';
   const baseUrl = `${req.protocol}://${req.get('host')}`;
-  const item = {
-    id: 'media_' + Date.now(),
-    type,
-    category,
-    originalName: req.file.originalname,
-    filename: req.file.filename,
-    mimeType: req.file.mimetype,
-    size: req.file.size,
-    createdAt: Date.now()
-  };
-  mediaItems.unshift(item);
+
+  const uploadedItems = files.map((file, index) => {
+    const type = file.mimetype.startsWith('video/') ? 'video' : 'photo';
+    const item = {
+      id: `media_${Date.now()}_${index}`,
+      type,
+      category,
+      originalName: file.originalname,
+      filename: file.filename,
+      mimeType: file.mimetype,
+      size: file.size,
+      createdAt: Date.now()
+    };
+    mediaItems.unshift(item);
+    return {
+      ...item,
+      url: `${baseUrl}/uploads/${item.filename}`
+    };
+  });
+
   saveMediaMeta();
-  logEvent('media_upload', `Uploaded ${category} ${type}: ${req.file.originalname}`);
+  logEvent('media_upload', `Uploaded ${uploadedItems.length} ${category} file(s)`);
   emitDashboardUpdate();
 
   res.status(201).json({
     status: 'ok',
-    item: {
-      ...item,
-      url: `${baseUrl}/uploads/${item.filename}`
-    }
+    count: uploadedItems.length,
+    item: uploadedItems[0],
+    items: uploadedItems
   });
 });
 
