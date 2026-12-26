@@ -117,6 +117,35 @@
     .event-detail { color: #e2e8f0; flex: 1; }
     .event-time { color: #64748b; font-size: 0.78rem; }
     .empty { color: #64748b; font-size: 0.85rem; padding: 12px 0; }
+    .quota-card {
+      background: #131b31;
+      border: 1px solid #24304f;
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+    .quota-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .quota-bar-bg {
+      width: 100%;
+      height: 10px;
+      background: #1e293b;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .quota-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: #4ade80;
+      transition: width 0.3s ease;
+    }
+    .quota-sub { margin-top: 8px; font-size: 0.8rem; color: #94a3b8; }
   </style>
 </head>
 <body>
@@ -155,6 +184,17 @@
         <div class="kpi-label">Server Uptime</div>
         <div class="kpi-value" id="kpiUptime">00:00:00</div>
       </div>
+    </section>
+
+    <section class="quota-card">
+      <div class="quota-header">
+        <strong>Render Free Plan Quota (750 hrs / month)</strong>
+        <span id="quotaText" class="status-tag">0.00 hrs used / 750 hrs left (0%)</span>
+      </div>
+      <div class="quota-bar-bg">
+        <div id="quotaBarFill" class="quota-bar-fill"></div>
+      </div>
+      <div class="quota-sub">Tracks current active runtime against Render's 750 free hours/month limit (resets on redeploy/sleep).</div>
     </section>
 
     <section class="grid">
@@ -214,6 +254,15 @@
       document.getElementById('kpiTotalCalls').textContent = data.counts.totalCalls;
       document.getElementById('kpiTotalMessages').textContent = data.counts.totalMessages;
       document.getElementById('kpiUptime').textContent = formatDuration((Date.now() - data.serverStartedAt) / 1000);
+
+      if (data.renderQuota) {
+        const liveHours = ((Date.now() - data.serverStartedAt) / 3600000);
+        const used = Math.max(data.renderQuota.usedHours, liveHours).toFixed(2);
+        const left = Math.max(0, data.renderQuota.monthlyLimitHours - Number(used)).toFixed(2);
+        const pct = Math.min(100, (Number(used) / data.renderQuota.monthlyLimitHours) * 100).toFixed(2);
+        document.getElementById('quotaText').textContent = `${used} hrs used / ${left} hrs left (${pct}%)`;
+        document.getElementById('quotaBarFill').style.width = `${pct}%`;
+      }
 
       // Users table
       const usersEl = document.getElementById('usersContainer');

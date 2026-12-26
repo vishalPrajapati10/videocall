@@ -155,9 +155,22 @@ function buildDashboardSnapshot() {
     userId: socketToUser.get(sid) || sid
   }));
 
+  const uptimeSeconds = Math.floor((Date.now() - serverStartedAt) / 1000);
+  const monthlyLimitHours = 750;
+  const baseOffsetHours = Number(process.env.RENDER_USED_HOURS_OFFSET || 0) || 0;
+  const usedHours = Number((baseOffsetHours + uptimeSeconds / 3600).toFixed(2));
+  const remainingHours = Number(Math.max(0, monthlyLimitHours - usedHours).toFixed(2));
+  const usedPercent = Number(Math.min(100, (usedHours / monthlyLimitHours) * 100).toFixed(2));
+
   return {
     serverStartedAt,
-    uptimeSeconds: Math.floor((Date.now() - serverStartedAt) / 1000),
+    uptimeSeconds,
+    renderQuota: {
+      monthlyLimitHours,
+      usedHours,
+      remainingHours,
+      usedPercent
+    },
     counts: {
       onlineUsers: users.length,
       activeCalls: activePairs.size / 2,
