@@ -5,6 +5,7 @@ const fs = require('fs');
 const cors = require('cors');
 const { Server } = require('socket.io');
 const admin = require('firebase-admin');
+const multer = require('multer');
 
 // Initialize Firebase Admin SDK safely (supports FIREBASE_SERVICE_ACCOUNT env var or local JSON file)
 let fcmEnabled = false;
@@ -34,6 +35,51 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public'), { index: false }));
+
+// Photos & Videos upload storage
+const uploadsDir = path.join(__dirname, 'uploads');
+if (!fs.existsSync(uploadsDir)) {
+  fs.mkdirSync(uploadsDir, { recursive: true });
+}
+app.use('/uploads', express.static(uploadsDir));
+
+const mediaMetaPath = path.join(uploadsDir, 'media.json');
+let mediaItems = [];
+try {
+  if (fs.existsSync(mediaMetaPath)) {
+    mediaItems = JSON.parse(fs.readFileSync(mediaMetaPath, 'utf8'));
+  }
+} catch {
+  mediaItems = [];
+}
+
+function saveMediaMeta() {
+  try {
+    fs.writeFileSync(mediaMetaPath, JSON.stringify(mediaItems, null, 2));
+  } catch (err) {
+    console.error('[Media] Failed to save metadata:', err.message);
+  }
+}
+
+const storage = multer.diskStorage({
+  destination: (req, file, cb) => cb(null, uploadsDir),
+  filename: (req, file, cb) => {
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    cb(null, `${Date.now()}_${Math.random().toString(36).slice(2, 8)}${ext}`);
+  }
+});
+
+const upload = multer({
+  storage,
+  limits: { fileSize: 50 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    if (file.mimetype.startsWith('image/') || file.mimetype.startsWith('video/')) {
+      cb(null, true);
+    } else {
+      cb(new Error('Only image and video files are allowed.'));
+    }
+  }
+});
 
 const server = http.createServer(app);
 const io = new Server(server, {
@@ -300,6 +346,67 @@ app.get('/health', (req, res) => {
 
 app.get('/api/dashboard', (req, res) => {
   res.json(buildDashboardSnapshot());
+});
+
+// Photos & Videos REST API
+app.get('/api/media', (req, res) => {
+  const filterType = String(req.query.type || '').toLowerCase();
+  const baseUrl = `${req.protocol}://${req.get('host')}`;
+  const filtered = filterType === 'photo' || filterType === 'video'
+    ? mediaItems.filter((item) => item.type === filterType)
+    : mediaItems;
+
+  res.json({
+    status: 'ok',
+    count: filtered.length,
+    items: filtered.map((item) => ({
+      ...item,
+      url: `${baseUrl}/uploads/${item.filename}`
+    }))
+  });
+});
+
+app.post('/api/media/upload', upload.single('file'), (req, res) => {
+  if (!req.file) {
+    return res.status(400).json({ status: 'error', message: 'No photo or video file uploaded.' });
+  }
+  const type = req.file.mimetype.startsWith('video/') ? 'video' : 'photo';
+  const baseUrl = `${req.protocol}://${req.get('host')}`;
+  const item = {
+    id: 'media_' + Date.now(),
+    type,
+    originalName: req.file.originalname,
+    filename: req.file.filename,
+    mimeType: req.file.mimetype,
+    size: req.file.size,
+    createdAt: Date.now()
+  };
+  mediaItems.unshift(item);
+  saveMediaMeta();
+  logEvent('media_upload', `Uploaded ${type}: ${req.file.originalname}`);
+  emitDashboardUpdate();
+
+  res.status(201).json({
+    status: 'ok',
+    item: {
+      ...item,
+      url: `${baseUrl}/uploads/${item.filename}`
+    }
+  });
+});
+
+app.delete('/api/media/:id', (req, res) => {
+  const idx = mediaItems.findIndex((m) => m.id === req.params.id);
+  if (idx === -1) {
+    return res.status(404).json({ status: 'error', message: 'Media not found.' });
+  }
+  const [removed] = mediaItems.splice(idx, 1);
+  saveMediaMeta();
+  const filePath = path.join(uploadsDir, removed.filename);
+  if (fs.existsSync(filePath)) {
+    fs.unlinkSync(filePath);
+  }
+  res.json({ status: 'ok', deletedId: removed.id });
 });
 
 app.get('/', (req, res) => {
