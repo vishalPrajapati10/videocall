@@ -378,10 +378,26 @@ function getBaseUrl(req) {
   return `${proto}://${req.get('host')}`;
 }
 
-// Photos & Videos REST API
-app.get('/api/media', (req, res) => {
+const HOSTINGER_MEDIA_API = String(process.env.HOSTINGER_MEDIA_API || '').trim().replace(/\/+$/, '');
+
+// Photos & Videos REST API (uses Hostinger MySQL API when HOSTINGER_MEDIA_API is set)
+app.get('/api/media', async (req, res) => {
   const filterType = String(req.query.type || '').toLowerCase();
   const filterCategory = String(req.query.category || '').toLowerCase();
+
+  if (HOSTINGER_MEDIA_API) {
+    try {
+      const qs = new URLSearchParams();
+      if (filterType) qs.set('type', filterType);
+      if (filterCategory) qs.set('category', filterCategory);
+      const upstream = await fetch(`${HOSTINGER_MEDIA_API}?${qs.toString()}`);
+      const data = await upstream.json();
+      return res.status(upstream.status).json(data);
+    } catch (err) {
+      return res.status(502).json({ status: 'error', message: 'Hostinger media fetch failed: ' + err.message });
+    }
+  }
+
   const baseUrl = getBaseUrl(req);
 
   let filtered = mediaItems;
@@ -403,13 +419,36 @@ app.get('/api/media', (req, res) => {
   });
 });
 
-app.post('/api/media/upload', upload.any(), (req, res) => {
+app.post('/api/media/upload', upload.any(), async (req, res) => {
   const files = req.files || [];
   if (!files.length) {
     return res.status(400).json({ status: 'error', message: 'No photo or video files uploaded.' });
   }
   const rawCategory = String(req.body?.category || req.query?.category || 'normal').toLowerCase();
   const category = rawCategory === 'adult' ? 'adult' : 'normal';
+
+  if (HOSTINGER_MEDIA_API) {
+    try {
+      const formData = new FormData();
+      formData.append('category', category);
+      for (const file of files) {
+        const buffer = fs.readFileSync(file.path);
+        const blob = new Blob([buffer], { type: file.mimetype || 'application/octet-stream' });
+        formData.append('files[]', blob, file.originalname);
+        fs.unlink(file.path, () => {});
+      }
+      const upstream = await fetch(HOSTINGER_MEDIA_API, { method: 'POST', body: formData });
+      const data = await upstream.json();
+      if (data.status === 'ok') {
+        logEvent('media_upload', `Uploaded ${data.count || files.length} ${category} file(s) to Hostinger MySQL`);
+        emitDashboardUpdate();
+      }
+      return res.status(upstream.status).json(data);
+    } catch (err) {
+      return res.status(502).json({ status: 'error', message: 'Hostinger media upload failed: ' + err.message });
+    }
+  }
+
   const baseUrl = getBaseUrl(req);
 
   const uploadedItems = files.map((file, index) => {
@@ -443,7 +482,19 @@ app.post('/api/media/upload', upload.any(), (req, res) => {
   });
 });
 
-app.delete('/api/media/:id', (req, res) => {
+app.delete('/api/media/:id', async (req, res) => {
+  if (HOSTINGER_MEDIA_API) {
+    try {
+      const upstream = await fetch(`${HOSTINGER_MEDIA_API}?action=delete&id=${encodeURIComponent(req.params.id)}`, {
+        method: 'POST'
+      });
+      const data = await upstream.json();
+      return res.status(upstream.status).json(data);
+    } catch (err) {
+      return res.status(502).json({ status: 'error', message: 'Hostinger media delete failed: ' + err.message });
+    }
+  }
+
   const idx = mediaItems.findIndex((m) => m.id === req.params.id);
   if (idx === -1) {
     return res.status(404).json({ status: 'error', message: 'Media not found.' });
