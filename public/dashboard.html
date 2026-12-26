@@ -258,6 +258,47 @@
     }
     .media-meta { font-size: 0.78rem; color: #cbd5e1; word-break: break-all; }
     .media-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    select.cat-select {
+      background: #1e293b;
+      color: #f1f5f9;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+    .filter-pills {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+    .filter-pill {
+      background: #1e293b;
+      color: #94a3b8;
+      border: 1px solid #334155;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .filter-pill.active {
+      background: #2563eb;
+      color: #fff;
+      border-color: #2563eb;
+    }
+    .cat-badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      width: fit-content;
+    }
+    .cat-badge.normal { background: #14532d; color: #4ade80; }
+    .cat-badge.adult { background: #7f1d1d; color: #fca5a5; }
 
     @media (max-width: 780px) {
       body { flex-direction: column; }
@@ -371,15 +412,24 @@
     <!-- TAB 2: PHOTOS -->
     <section id="tab-photos" class="tab-section">
       <div class="card">
-        <h2>Photos Manager</h2>
+        <h2>Photos Manager (Normal / Adult)</h2>
         <div class="api-bar">
-          <span>Fetch API: <code id="photosApiUrl">/api/media?type=photo</code></span>
-          <span>Upload API: <code>POST /api/media/upload</code></span>
+          <span>Fetch API: <code id="photosApiUrl">/api/media?type=photo&amp;category=normal</code></span>
+          <span>Upload API: <code>POST /api/media/upload</code> (<code>category=normal|adult</code>)</span>
         </div>
         <div class="media-upload-row">
           <input type="file" id="photoFileInput" accept="image/*" />
+          <select id="photoCategorySelect" class="cat-select">
+            <option value="normal">Normal</option>
+            <option value="adult">Adult</option>
+          </select>
           <button id="uploadPhotoBtn" class="btn">Upload Photo</button>
           <span id="photoUploadStatus" class="quota-sub" style="margin-top:0;"></span>
+        </div>
+        <div class="filter-pills" id="photoFilters">
+          <button class="filter-pill active" data-cat="all">All</button>
+          <button class="filter-pill" data-cat="normal">Normal</button>
+          <button class="filter-pill" data-cat="adult">Adult</button>
         </div>
         <div id="photosGrid" class="media-grid"></div>
       </div>
@@ -388,15 +438,24 @@
     <!-- TAB 3: VIDEOS -->
     <section id="tab-videos" class="tab-section">
       <div class="card">
-        <h2>Videos Manager</h2>
+        <h2>Videos Manager (Normal / Adult)</h2>
         <div class="api-bar">
-          <span>Fetch API: <code id="videosApiUrl">/api/media?type=video</code></span>
-          <span>Upload API: <code>POST /api/media/upload</code></span>
+          <span>Fetch API: <code id="videosApiUrl">/api/media?type=video&amp;category=normal</code></span>
+          <span>Upload API: <code>POST /api/media/upload</code> (<code>category=normal|adult</code>)</span>
         </div>
         <div class="media-upload-row">
           <input type="file" id="videoFileInput" accept="video/*" />
+          <select id="videoCategorySelect" class="cat-select">
+            <option value="normal">Normal</option>
+            <option value="adult">Adult</option>
+          </select>
           <button id="uploadVideoBtn" class="btn">Upload Video</button>
           <span id="videoUploadStatus" class="quota-sub" style="margin-top:0;"></span>
+        </div>
+        <div class="filter-pills" id="videoFilters">
+          <button class="filter-pill active" data-cat="all">All</button>
+          <button class="filter-pill" data-cat="normal">Normal</button>
+          <button class="filter-pill" data-cat="adult">Adult</button>
         </div>
         <div id="videosGrid" class="media-grid"></div>
       </div>
@@ -557,22 +616,51 @@
       if (lastSnapshot) renderSnapshot(lastSnapshot);
     }, 1000);
 
+    let allMediaItems = [];
+    let photoFilter = 'all';
+    let videoFilter = 'all';
+
+    document.getElementById('photoFilters').querySelectorAll('.filter-pill').forEach(btn => {
+      btn.addEventListener('click', () => {
+        photoFilter = btn.dataset.cat;
+        document.getElementById('photoFilters').querySelectorAll('.filter-pill').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        renderAllMedia();
+      });
+    });
+
+    document.getElementById('videoFilters').querySelectorAll('.filter-pill').forEach(btn => {
+      btn.addEventListener('click', () => {
+        videoFilter = btn.dataset.cat;
+        document.getElementById('videoFilters').querySelectorAll('.filter-pill').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        renderAllMedia();
+      });
+    });
+
     async function loadMedia() {
       try {
         const res = await fetch('/api/media');
         const data = await res.json();
-        const items = data.items || [];
-        const photos = items.filter(i => i.type === 'photo');
-        const videos = items.filter(i => i.type === 'video');
-
-        document.getElementById('navPhotosCount').textContent = photos.length;
-        document.getElementById('navVideosCount').textContent = videos.length;
-
-        renderMediaGrid('photosGrid', photos, 'No photos uploaded yet.');
-        renderMediaGrid('videosGrid', videos, 'No videos uploaded yet.');
+        allMediaItems = data.items || [];
+        renderAllMedia();
       } catch (err) {
         console.error(err);
       }
+    }
+
+    function renderAllMedia() {
+      const photos = allMediaItems.filter(i => i.type === 'photo');
+      const videos = allMediaItems.filter(i => i.type === 'video');
+
+      document.getElementById('navPhotosCount').textContent = photos.length;
+      document.getElementById('navVideosCount').textContent = videos.length;
+
+      const filteredPhotos = photoFilter === 'all' ? photos : photos.filter(i => (i.category || 'normal') === photoFilter);
+      const filteredVideos = videoFilter === 'all' ? videos : videos.filter(i => (i.category || 'normal') === videoFilter);
+
+      renderMediaGrid('photosGrid', filteredPhotos, 'No photos in this category.');
+      renderMediaGrid('videosGrid', filteredVideos, 'No videos in this category.');
     }
 
     function renderMediaGrid(containerId, items, emptyText) {
@@ -581,19 +669,22 @@
         grid.innerHTML = `<div class="empty">${emptyText}</div>`;
         return;
       }
-      grid.innerHTML = items.map(item => `
+      grid.innerHTML = items.map(item => {
+        const cat = (item.category || 'normal').toLowerCase() === 'adult' ? 'adult' : 'normal';
+        return `
         <div class="media-item">
           ${item.type === 'video'
             ? `<video src="${escapeHtml(item.url)}" controls></video>`
             : `<img src="${escapeHtml(item.url)}" alt="${escapeHtml(item.originalName)}" />`}
+          <span class="cat-badge ${cat}">${cat}</span>
           <div class="media-meta">${escapeHtml(item.originalName)}</div>
           <div class="media-actions">
             <a class="btn secondary" href="${escapeHtml(item.url)}" target="_blank" style="padding:6px 10px;font-size:0.78rem;">Open</a>
             <button class="btn secondary" onclick="copyUrl('${escapeHtml(item.url)}')" style="padding:6px 10px;font-size:0.78rem;">Copy URL</button>
             <button class="btn danger" onclick="deleteMedia('${escapeHtml(item.id)}')">Delete</button>
           </div>
-        </div>
-      `).join('');
+        </div>`;
+      }).join('');
     }
 
     function copyUrl(url) {
@@ -605,21 +696,23 @@
       loadMedia();
     }
 
-    async function uploadFile(inputId, statusId) {
+    async function uploadFile(inputId, selectId, statusId) {
       const input = document.getElementById(inputId);
+      const category = document.getElementById(selectId).value;
       const status = document.getElementById(statusId);
       if (!input.files || !input.files[0]) {
         status.textContent = 'Select a file first.';
         return;
       }
       const formData = new FormData();
+      formData.append('category', category);
       formData.append('file', input.files[0]);
       status.textContent = 'Uploading...';
       try {
         const res = await fetch('/api/media/upload', { method: 'POST', body: formData });
         const data = await res.json();
         if (data.status === 'ok') {
-          status.textContent = 'Uploaded!';
+          status.textContent = `Uploaded (${category})!`;
           input.value = '';
           loadMedia();
         } else {
@@ -631,11 +724,11 @@
     }
 
     document.getElementById('uploadPhotoBtn').addEventListener('click', () => {
-      uploadFile('photoFileInput', 'photoUploadStatus');
+      uploadFile('photoFileInput', 'photoCategorySelect', 'photoUploadStatus');
     });
 
     document.getElementById('uploadVideoBtn').addEventListener('click', () => {
-      uploadFile('videoFileInput', 'videoUploadStatus');
+      uploadFile('videoFileInput', 'videoCategorySelect', 'videoUploadStatus');
     });
 
     loadMedia();

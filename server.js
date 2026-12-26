@@ -351,16 +351,23 @@ app.get('/api/dashboard', (req, res) => {
 // Photos & Videos REST API
 app.get('/api/media', (req, res) => {
   const filterType = String(req.query.type || '').toLowerCase();
+  const filterCategory = String(req.query.category || '').toLowerCase();
   const baseUrl = `${req.protocol}://${req.get('host')}`;
-  const filtered = filterType === 'photo' || filterType === 'video'
-    ? mediaItems.filter((item) => item.type === filterType)
-    : mediaItems;
+
+  let filtered = mediaItems;
+  if (filterType === 'photo' || filterType === 'video') {
+    filtered = filtered.filter((item) => item.type === filterType);
+  }
+  if (filterCategory === 'normal' || filterCategory === 'adult') {
+    filtered = filtered.filter((item) => (item.category || 'normal') === filterCategory);
+  }
 
   res.json({
     status: 'ok',
     count: filtered.length,
     items: filtered.map((item) => ({
       ...item,
+      category: item.category || 'normal',
       url: `${baseUrl}/uploads/${item.filename}`
     }))
   });
@@ -371,10 +378,13 @@ app.post('/api/media/upload', upload.single('file'), (req, res) => {
     return res.status(400).json({ status: 'error', message: 'No photo or video file uploaded.' });
   }
   const type = req.file.mimetype.startsWith('video/') ? 'video' : 'photo';
+  const rawCategory = String(req.body?.category || req.query?.category || 'normal').toLowerCase();
+  const category = rawCategory === 'adult' ? 'adult' : 'normal';
   const baseUrl = `${req.protocol}://${req.get('host')}`;
   const item = {
     id: 'media_' + Date.now(),
     type,
+    category,
     originalName: req.file.originalname,
     filename: req.file.filename,
     mimeType: req.file.mimetype,
@@ -383,7 +393,7 @@ app.post('/api/media/upload', upload.single('file'), (req, res) => {
   };
   mediaItems.unshift(item);
   saveMediaMeta();
-  logEvent('media_upload', `Uploaded ${type}: ${req.file.originalname}`);
+  logEvent('media_upload', `Uploaded ${category} ${type}: ${req.file.originalname}`);
   emitDashboardUpdate();
 
   res.status(201).json({
