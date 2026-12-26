@@ -508,6 +508,11 @@ app.delete('/api/media/:id', async (req, res) => {
   res.json({ status: 'ok', deletedId: removed.id });
 });
 
+app.use((err, req, res, next) => {
+  console.error('[Express Error]', err.message);
+  res.status(err.status || 500).json({ status: 'error', message: err.message || 'Server error' });
+});
+
 app.get('/', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'dashboard.html'));
 });

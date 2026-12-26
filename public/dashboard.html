@@ -689,22 +689,35 @@
         status.textContent = 'Select one or more files first.';
         return;
       }
-      const formData = new FormData();
-      formData.append('category', category);
-      for (const file of input.files) {
-        formData.append('files', file);
-      }
-      status.textContent = `Uploading ${input.files.length} file(s)...`;
+      const files = Array.from(input.files);
+      const batchSize = 5;
+      let uploadedTotal = 0;
+
       try {
-        const res = await fetch('/api/media/upload', { method: 'POST', body: formData });
-        const data = await res.json();
-        if (data.status === 'ok') {
-          status.textContent = `Uploaded ${data.count || 1} file(s) (${category})!`;
-          input.value = '';
-          loadMedia();
-        } else {
-          status.textContent = data.message || 'Upload failed';
+        for (let i = 0; i < files.length; i += batchSize) {
+          const batch = files.slice(i, i + batchSize);
+          const formData = new FormData();
+          formData.append('category', category);
+          for (const file of batch) {
+            formData.append('files', file);
+          }
+          status.textContent = `Uploading ${uploadedTotal + 1}-${Math.min(uploadedTotal + batch.length, files.length)} of ${files.length}...`;
+          const res = await fetch('/api/media/upload', { method: 'POST', body: formData });
+          const text = await res.text();
+          let data;
+          try {
+            data = JSON.parse(text);
+          } catch {
+            throw new Error(`Server returned HTTP ${res.status}`);
+          }
+          if (data.status !== 'ok') {
+            throw new Error(data.message || 'Upload failed');
+          }
+          uploadedTotal += data.count || batch.length;
         }
+        status.textContent = `Uploaded ${uploadedTotal} file(s) (${category})!`;
+        input.value = '';
+        loadMedia();
       } catch (err) {
         status.textContent = 'Error: ' + err.message;
       }
