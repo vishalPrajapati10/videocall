@@ -61,15 +61,20 @@ async function sendFcmToToken(token, { title, body, data = {} }) {
   try {
     await admin.messaging().send({
       token,
-      notification: { title, body },
-      data: Object.fromEntries(Object.entries(data).map(([k, v]) => [k, String(v)])),
+      data: {
+        ...Object.fromEntries(Object.entries(data).map(([k, v]) => [k, String(v)])),
+        title: String(title),
+        body: String(body)
+      },
       android: {
-        priority: 'high',
-        notification: { sound: 'default' }
+        priority: 'high'
       }
     });
+    logEvent('fcm_sent', `Push sent: ${title}`);
+    emitDashboardUpdate();
   } catch (err) {
     console.error('[FCM] Token send failed:', err.message);
+    logEvent('fcm_error', err.message);
   }
 }
 
@@ -78,15 +83,20 @@ async function sendFcmToTopic(topic, { title, body, data = {} }) {
   try {
     await admin.messaging().send({
       topic,
-      notification: { title, body },
-      data: Object.fromEntries(Object.entries(data).map(([k, v]) => [k, String(v)])),
+      data: {
+        ...Object.fromEntries(Object.entries(data).map(([k, v]) => [k, String(v)])),
+        title: String(title),
+        body: String(body)
+      },
       android: {
-        priority: 'high',
-        notification: { sound: 'default' }
+        priority: 'high'
       }
     });
+    logEvent('fcm_topic_sent', `Topic (${topic}): ${title}`);
+    emitDashboardUpdate();
   } catch (err) {
     console.error('[FCM] Topic send failed:', err.message);
+    logEvent('fcm_error', err.message);
   }
 }
 
@@ -267,6 +277,7 @@ function broadcastStats() {
 app.get('/health', (req, res) => {
   res.json({
     status: 'ok',
+    fcmEnabled,
     online: userToSocket.size,
     waiting: waitingQueue.length,
     activeCalls: activePairs.size / 2,
