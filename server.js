@@ -1,8 +1,34 @@
 const express = require('express');
 const http = require('http');
 const path = require('path');
+const fs = require('fs');
 const cors = require('cors');
 const { Server } = require('socket.io');
+const admin = require('firebase-admin');
+
+// Initialize Firebase Admin SDK safely (supports FIREBASE_SERVICE_ACCOUNT env var or local JSON file)
+let fcmEnabled = false;
+try {
+  const serviceAccountJson = process.env.FIREBASE_SERVICE_ACCOUNT;
+  const localKeyPath = path.join(__dirname, 'firebase-service-account.json');
+  let credential = null;
+
+  if (serviceAccountJson) {
+    credential = admin.credential.cert(JSON.parse(serviceAccountJson));
+  } else if (fs.existsSync(localKeyPath)) {
+    credential = admin.credential.cert(require(localKeyPath));
+  }
+
+  if (credential) {
+    admin.initializeApp({ credential });
+    fcmEnabled = true;
+    console.log('[FCM] Firebase Admin initialized.');
+  } else {
+    console.log('[FCM] FIREBASE_SERVICE_ACCOUNT not set — push notifications disabled until configured.');
+  }
+} catch (err) {
+  console.error('[FCM] Initialization error:', err.message);
+}
 
 const app = express();
 app.use(cors());
@@ -27,6 +53,42 @@ const userToSocket = new Map();
 const socketToUser = new Map();
 // Pending ringing calls: calleeSocketId -> { fromSocketId, fromUserId, callType }
 const pendingCalls = new Map();
+// FCM token registry: userId -> fcmToken
+const userFcmTokens = new Map();
+
+async function sendFcmToToken(token, { title, body, data = {} }) {
+  if (!fcmEnabled || !token) return;
+  try {
+    await admin.messaging().send({
+      token,
+      notification: { title, body },
+      data: Object.fromEntries(Object.entries(data).map(([k, v]) => [k, String(v)])),
+      android: {
+        priority: 'high',
+        notification: { sound: 'default' }
+      }
+    });
+  } catch (err) {
+    console.error('[FCM] Token send failed:', err.message);
+  }
+}
+
+async function sendFcmToTopic(topic, { title, body, data = {} }) {
+  if (!fcmEnabled || !topic) return;
+  try {
+    await admin.messaging().send({
+      topic,
+      notification: { title, body },
+      data: Object.fromEntries(Object.entries(data).map(([k, v]) => [k, String(v)])),
+      android: {
+        priority: 'high',
+        notification: { sound: 'default' }
+      }
+    });
+  } catch (err) {
+    console.error('[FCM] Topic send failed:', err.message);
+  }
+}
 
 // Dashboard tracking state
 const serverStartedAt = Date.now();
@@ -182,6 +244,14 @@ function matchRandomUsers(socket) {
 
   waitingQueue.push(socket.id);
   socket.emit('waiting', { message: 'Searching for a random partner...' });
+
+  // Notify offline/background app users that someone is waiting on video call
+  const callerUserId = socketToUser.get(socket.id) || socket.id;
+  sendFcmToTopic('videocall_all', {
+    title: 'Someone is video calling you!',
+    body: `${callerUserId} is waiting for a random video call. Tap to join.`,
+    data: { type: 'video_call', from: callerUserId }
+  });
 }
 
 function broadcastStats() {
@@ -233,6 +303,14 @@ io.on('connection', (socket) => {
   });
   broadcastStats();
 
+  socket.on('register_fcm_token', (payload) => {
+    const token = String(payload?.token || '').trim();
+    if (!token) return;
+    const userId = socketToUser.get(socket.id) || socket.id;
+    userFcmTokens.set(userId, token);
+    logEvent('fcm_register', `${userId} registered push token`);
+  });
+
   socket.on('register', (payload) => {
     const requestedId = String(payload?.userId || '').trim();
     if (!requestedId) return;
@@ -273,6 +351,14 @@ io.on('connection', (socket) => {
     const targetSocketId = userToSocket.get(targetUserId);
     const targetSocket = targetSocketId ? io.sockets.sockets.get(targetSocketId) : null;
     if (!targetSocket || !targetSocket.connected) {
+      const targetToken = userFcmTokens.get(targetUserId);
+      if (targetToken) {
+        sendFcmToToken(targetToken, {
+          title: 'Incoming Video Call',
+          body: `${callerUserId} is video calling you!`,
+          data: { type: 'video_call', from: callerUserId }
+        });
+      }
       socket.emit('call_error', { message: `User "${targetUserId}" is offline.` });
       return;
     }
@@ -441,6 +527,14 @@ io.on('connection', (socket) => {
     const targetSocketId = userToSocket.get(targetUserId);
     const targetSocket = targetSocketId ? io.sockets.sockets.get(targetSocketId) : null;
     if (!targetSocket || !targetSocket.connected) {
+      const targetToken = userFcmTokens.get(targetUserId);
+      if (targetToken) {
+        sendFcmToToken(targetToken, {
+          title: 'Incoming Video Call',
+          body: `${callerUserId} is video calling you!`,
+          data: { type: 'video_call', from: callerUserId }
+        });
+      }
       socket.emit('call_error', { message: `User "${targetUserId}" is offline.` });
       return;
     }
@@ -449,6 +543,14 @@ io.on('connection', (socket) => {
     totalMessagesCount++;
     logEvent('private_message', `${fromUserId} -> ${targetUserId}`);
     emitDashboardUpdate();
+    const targetToken = userFcmTokens.get(targetUserId);
+    if (targetToken) {
+      sendFcmToToken(targetToken, {
+        title: `New message from ${fromUserId}`,
+        body: text,
+        data: { type: 'chat', from: fromUserId }
+      });
+    }
     targetSocket.emit('private_message', {
       from: fromUserId,
       to: targetUserId,
