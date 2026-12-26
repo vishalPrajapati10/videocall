@@ -290,7 +290,12 @@ io.on('connection', (socket) => {
     return;
   }
 
-  const defaultId = generateUserId();
+  const queryUserId = String(socket.handshake.query?.userId || '').trim();
+  const defaultId = queryUserId || generateUserId();
+  const previousSocketId = userToSocket.get(defaultId);
+  if (previousSocketId && previousSocketId !== socket.id) {
+    socketToUser.delete(previousSocketId);
+  }
   userToSocket.set(defaultId, socket.id);
   socketToUser.set(socket.id, defaultId);
   userConnectedAt.set(socket.id, Date.now());
