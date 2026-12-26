@@ -32,6 +32,7 @@ try {
 }
 
 const app = express();
+app.set('trust proxy', 1);
 app.use(cors());
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public'), { index: false }));
@@ -348,11 +349,16 @@ app.get('/api/dashboard', (req, res) => {
   res.json(buildDashboardSnapshot());
 });
 
+function getBaseUrl(req) {
+  const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https').split(',')[0].trim();
+  return `${proto}://${req.get('host')}`;
+}
+
 // Photos & Videos REST API
 app.get('/api/media', (req, res) => {
   const filterType = String(req.query.type || '').toLowerCase();
   const filterCategory = String(req.query.category || '').toLowerCase();
-  const baseUrl = `${req.protocol}://${req.get('host')}`;
+  const baseUrl = getBaseUrl(req);
 
   let filtered = mediaItems;
   if (filterType === 'photo' || filterType === 'video') {
@@ -380,7 +386,7 @@ app.post('/api/media/upload', upload.any(), (req, res) => {
   }
   const rawCategory = String(req.body?.category || req.query?.category || 'normal').toLowerCase();
   const category = rawCategory === 'adult' ? 'adult' : 'normal';
-  const baseUrl = `${req.protocol}://${req.get('host')}`;
+  const baseUrl = getBaseUrl(req);
 
   const uploadedItems = files.map((file, index) => {
     const type = file.mimetype.startsWith('video/') ? 'video' : 'photo';
