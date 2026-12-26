@@ -320,7 +320,7 @@ function matchRandomUsers(socket) {
   sendFcmToTopic('videocall_all', {
     title: 'Someone is video calling you!',
     body: `${callerUserId} is waiting for a random video call. Tap to join.`,
-    data: { type: 'video_call', from: callerUserId }
+    data: { type: 'video_call', senderId: callerUserId }
   });
 }
 
@@ -524,7 +524,7 @@ io.on('connection', (socket) => {
         sendFcmToToken(targetToken, {
           title: 'Incoming Video Call',
           body: `${callerUserId} is video calling you!`,
-          data: { type: 'video_call', from: callerUserId }
+          data: { type: 'video_call', senderId: callerUserId }
         });
       }
       socket.emit('call_error', { message: `User "${targetUserId}" is offline.` });
@@ -704,7 +704,7 @@ io.on('connection', (socket) => {
         sendFcmToToken(targetToken, {
           title: `New message from ${fromUserId}`,
           body: text,
-          data: { type: 'chat', from: fromUserId }
+          data: { type: 'chat', senderId: fromUserId }
         });
         emitDashboardUpdate();
         return;
@@ -720,7 +720,7 @@ io.on('connection', (socket) => {
       sendFcmToToken(targetToken, {
         title: `New message from ${fromUserId}`,
         body: text,
-        data: { type: 'chat', from: fromUserId }
+        data: { type: 'chat', senderId: fromUserId }
       });
     }
     targetSocket.emit('private_message', {
