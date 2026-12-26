@@ -540,26 +540,30 @@ io.on('connection', (socket) => {
     const text = String(payload?.text || '').trim().slice(0, 1000);
     if (!targetUserId || !text) return;
 
+    const fromUserId = socketToUser.get(socket.id) || socket.id;
+    const targetToken = userFcmTokens.get(targetUserId);
     const targetSocketId = userToSocket.get(targetUserId);
     const targetSocket = targetSocketId ? io.sockets.sockets.get(targetSocketId) : null;
+
     if (!targetSocket || !targetSocket.connected) {
-      const targetToken = userFcmTokens.get(targetUserId);
       if (targetToken) {
+        totalMessagesCount++;
+        logEvent('private_message_fcm', `${fromUserId} -> ${targetUserId} (offline push)`);
         sendFcmToToken(targetToken, {
-          title: 'Incoming Video Call',
-          body: `${callerUserId} is video calling you!`,
-          data: { type: 'video_call', from: callerUserId }
+          title: `New message from ${fromUserId}`,
+          body: text,
+          data: { type: 'chat', from: fromUserId }
         });
+        emitDashboardUpdate();
+        return;
       }
       socket.emit('call_error', { message: `User "${targetUserId}" is offline.` });
       return;
     }
 
-    const fromUserId = socketToUser.get(socket.id) || socket.id;
     totalMessagesCount++;
     logEvent('private_message', `${fromUserId} -> ${targetUserId}`);
     emitDashboardUpdate();
-    const targetToken = userFcmTokens.get(targetUserId);
     if (targetToken) {
       sendFcmToToken(targetToken, {
         title: `New message from ${fromUserId}`,
