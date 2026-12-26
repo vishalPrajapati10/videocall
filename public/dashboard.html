@@ -411,53 +411,63 @@
 
     <!-- TAB 2: PHOTOS -->
     <section id="tab-photos" class="tab-section">
-      <div class="card">
-        <h2>Photos Manager (Normal / Adult)</h2>
-        <div class="api-bar">
-          <span>Fetch API: <code id="photosApiUrl">/api/media?type=photo&amp;category=normal</code></span>
-          <span>Upload API: <code>POST /api/media/upload</code> (<code>category=normal|adult</code>)</span>
+      <div class="grid">
+        <div class="card">
+          <h2>Normal Photos</h2>
+          <div class="api-bar">
+            <span>API: <code>/api/media?type=photo&amp;category=normal</code></span>
+          </div>
+          <div class="media-upload-row">
+            <input type="file" id="normalPhotoInput" accept="image/*" />
+            <button id="uploadNormalPhotoBtn" class="btn">Upload Normal Photo</button>
+            <span id="normalPhotoStatus" class="quota-sub" style="margin-top:0;"></span>
+          </div>
+          <div id="normalPhotosGrid" class="media-grid"></div>
         </div>
-        <div class="media-upload-row">
-          <input type="file" id="photoFileInput" accept="image/*" />
-          <select id="photoCategorySelect" class="cat-select">
-            <option value="normal">Normal</option>
-            <option value="adult">Adult</option>
-          </select>
-          <button id="uploadPhotoBtn" class="btn">Upload Photo</button>
-          <span id="photoUploadStatus" class="quota-sub" style="margin-top:0;"></span>
+
+        <div class="card">
+          <h2>Adult Photos</h2>
+          <div class="api-bar">
+            <span>API: <code>/api/media?type=photo&amp;category=adult</code></span>
+          </div>
+          <div class="media-upload-row">
+            <input type="file" id="adultPhotoInput" accept="image/*" />
+            <button id="uploadAdultPhotoBtn" class="btn">Upload Adult Photo</button>
+            <span id="adultPhotoStatus" class="quota-sub" style="margin-top:0;"></span>
+          </div>
+          <div id="adultPhotosGrid" class="media-grid"></div>
         </div>
-        <div class="filter-pills" id="photoFilters">
-          <button class="filter-pill active" data-cat="all">All</button>
-          <button class="filter-pill" data-cat="normal">Normal</button>
-          <button class="filter-pill" data-cat="adult">Adult</button>
-        </div>
-        <div id="photosGrid" class="media-grid"></div>
       </div>
     </section>
 
     <!-- TAB 3: VIDEOS -->
     <section id="tab-videos" class="tab-section">
-      <div class="card">
-        <h2>Videos Manager (Normal / Adult)</h2>
-        <div class="api-bar">
-          <span>Fetch API: <code id="videosApiUrl">/api/media?type=video&amp;category=normal</code></span>
-          <span>Upload API: <code>POST /api/media/upload</code> (<code>category=normal|adult</code>)</span>
+      <div class="grid">
+        <div class="card">
+          <h2>Normal Videos</h2>
+          <div class="api-bar">
+            <span>API: <code>/api/media?type=video&amp;category=normal</code></span>
+          </div>
+          <div class="media-upload-row">
+            <input type="file" id="normalVideoInput" accept="video/*" />
+            <button id="uploadNormalVideoBtn" class="btn">Upload Normal Video</button>
+            <span id="normalVideoStatus" class="quota-sub" style="margin-top:0;"></span>
+          </div>
+          <div id="normalVideosGrid" class="media-grid"></div>
         </div>
-        <div class="media-upload-row">
-          <input type="file" id="videoFileInput" accept="video/*" />
-          <select id="videoCategorySelect" class="cat-select">
-            <option value="normal">Normal</option>
-            <option value="adult">Adult</option>
-          </select>
-          <button id="uploadVideoBtn" class="btn">Upload Video</button>
-          <span id="videoUploadStatus" class="quota-sub" style="margin-top:0;"></span>
+
+        <div class="card">
+          <h2>Adult Videos</h2>
+          <div class="api-bar">
+            <span>API: <code>/api/media?type=video&amp;category=adult</code></span>
+          </div>
+          <div class="media-upload-row">
+            <input type="file" id="adultVideoInput" accept="video/*" />
+            <button id="uploadAdultVideoBtn" class="btn">Upload Adult Video</button>
+            <span id="adultVideoStatus" class="quota-sub" style="margin-top:0;"></span>
+          </div>
+          <div id="adultVideosGrid" class="media-grid"></div>
         </div>
-        <div class="filter-pills" id="videoFilters">
-          <button class="filter-pill active" data-cat="all">All</button>
-          <button class="filter-pill" data-cat="normal">Normal</button>
-          <button class="filter-pill" data-cat="adult">Adult</button>
-        </div>
-        <div id="videosGrid" class="media-grid"></div>
       </div>
     </section>
   </main>
@@ -485,9 +495,6 @@
         if (tab === 'photos' || tab === 'videos') loadMedia();
       });
     });
-
-    document.getElementById('photosApiUrl').textContent = location.origin + '/api/media?type=photo';
-    document.getElementById('videosApiUrl').textContent = location.origin + '/api/media?type=video';
 
     function formatDuration(sec) {
       const s = Math.max(0, Math.floor(sec));
@@ -617,26 +624,6 @@
     }, 1000);
 
     let allMediaItems = [];
-    let photoFilter = 'all';
-    let videoFilter = 'all';
-
-    document.getElementById('photoFilters').querySelectorAll('.filter-pill').forEach(btn => {
-      btn.addEventListener('click', () => {
-        photoFilter = btn.dataset.cat;
-        document.getElementById('photoFilters').querySelectorAll('.filter-pill').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        renderAllMedia();
-      });
-    });
-
-    document.getElementById('videoFilters').querySelectorAll('.filter-pill').forEach(btn => {
-      btn.addEventListener('click', () => {
-        videoFilter = btn.dataset.cat;
-        document.getElementById('videoFilters').querySelectorAll('.filter-pill').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        renderAllMedia();
-      });
-    });
 
     async function loadMedia() {
       try {
@@ -656,11 +643,10 @@
       document.getElementById('navPhotosCount').textContent = photos.length;
       document.getElementById('navVideosCount').textContent = videos.length;
 
-      const filteredPhotos = photoFilter === 'all' ? photos : photos.filter(i => (i.category || 'normal') === photoFilter);
-      const filteredVideos = videoFilter === 'all' ? videos : videos.filter(i => (i.category || 'normal') === videoFilter);
-
-      renderMediaGrid('photosGrid', filteredPhotos, 'No photos in this category.');
-      renderMediaGrid('videosGrid', filteredVideos, 'No videos in this category.');
+      renderMediaGrid('normalPhotosGrid', photos.filter(i => (i.category || 'normal') === 'normal'), 'No normal photos uploaded yet.');
+      renderMediaGrid('adultPhotosGrid', photos.filter(i => i.category === 'adult'), 'No adult photos uploaded yet.');
+      renderMediaGrid('normalVideosGrid', videos.filter(i => (i.category || 'normal') === 'normal'), 'No normal videos uploaded yet.');
+      renderMediaGrid('adultVideosGrid', videos.filter(i => i.category === 'adult'), 'No adult videos uploaded yet.');
     }
 
     function renderMediaGrid(containerId, items, emptyText) {
@@ -696,9 +682,8 @@
       loadMedia();
     }
 
-    async function uploadFile(inputId, selectId, statusId) {
+    async function uploadFile(inputId, category, statusId) {
       const input = document.getElementById(inputId);
-      const category = document.getElementById(selectId).value;
       const status = document.getElementById(statusId);
       if (!input.files || !input.files[0]) {
         status.textContent = 'Select a file first.';
@@ -723,12 +708,17 @@
       }
     }
 
-    document.getElementById('uploadPhotoBtn').addEventListener('click', () => {
-      uploadFile('photoFileInput', 'photoCategorySelect', 'photoUploadStatus');
+    document.getElementById('uploadNormalPhotoBtn').addEventListener('click', () => {
+      uploadFile('normalPhotoInput', 'normal', 'normalPhotoStatus');
     });
-
-    document.getElementById('uploadVideoBtn').addEventListener('click', () => {
-      uploadFile('videoFileInput', 'videoCategorySelect', 'videoUploadStatus');
+    document.getElementById('uploadAdultPhotoBtn').addEventListener('click', () => {
+      uploadFile('adultPhotoInput', 'adult', 'adultPhotoStatus');
+    });
+    document.getElementById('uploadNormalVideoBtn').addEventListener('click', () => {
+      uploadFile('normalVideoInput', 'normal', 'normalVideoStatus');
+    });
+    document.getElementById('uploadAdultVideoBtn').addEventListener('click', () => {
+      uploadFile('adultVideoInput', 'adult', 'adultVideoStatus');
     });
 
     loadMedia();
