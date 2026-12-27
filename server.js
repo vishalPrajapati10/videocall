@@ -63,11 +63,19 @@ const pendingCalls = new Map();
 const userFcmTokens = new Map();
 // Persistent list of all users who have installed/opened the app
 const usersMetaPath = path.join(dataDir, 'users.json');
-const knownUsers = new Set();
+const userRecords = new Map(); // userId -> { userId, firstSeen, lastSeen, hasFcmToken }
 try {
   if (fs.existsSync(usersMetaPath)) {
     const saved = JSON.parse(fs.readFileSync(usersMetaPath, 'utf8'));
-    if (Array.isArray(saved)) saved.forEach((id) => knownUsers.add(id));
+    if (Array.isArray(saved)) {
+      saved.forEach((entry) => {
+        if (typeof entry === 'string') {
+          userRecords.set(entry, { userId: entry, firstSeen: Date.now(), lastSeen: Date.now(), hasFcmToken: false });
+        } else if (entry && entry.userId) {
+          userRecords.set(entry.userId, entry);
+        }
+      });
+    }
   }
 } catch {
   // ignore
@@ -75,14 +83,37 @@ try {
 
 function saveKnownUsers() {
   try {
-    fs.writeFileSync(usersMetaPath, JSON.stringify(Array.from(knownUsers), null, 2));
+    fs.writeFileSync(usersMetaPath, JSON.stringify(Array.from(userRecords.values()), null, 2));
   } catch (err) {
     console.error('[Users] Save failed:', err.message);
   }
 }
 
+function upsertUserRecord(userId, extra = {}) {
+  if (!userId) return;
+  const now = Date.now();
+  const prev = userRecords.get(userId) || {
+    userId,
+    firstSeen: now,
+    lastSeen: now,
+    hasFcmToken: false
+  };
+  userRecords.set(userId, { ...prev, ...extra, userId, lastSeen: now });
+  saveKnownUsers();
+}
+
 function getAllKnownUserIds() {
-  return Array.from(knownUsers);
+  return Array.from(userRecords.keys());
+}
+
+function getAllUserRecords() {
+  return Array.from(userRecords.values())
+    .map((rec) => ({
+      ...rec,
+      online: userToSocket.has(rec.userId),
+      hasFcmToken: Boolean(rec.hasFcmToken || userFcmTokens.has(rec.userId))
+    }))
+    .sort((a, b) => b.lastSeen - a.lastSeen);
 }
 
 async function sendFcmToToken(token, { title, body, data = {} }) {
@@ -208,6 +239,7 @@ function buildDashboardSnapshot() {
       totalMessages: totalMessagesCount
     },
     users,
+    allUsersList: getAllUserRecords(),
     activeCalls: Array.from(activeCallMeta.values()),
     waiting,
     recentEvents
@@ -332,6 +364,11 @@ app.get('/api/dashboard', (req, res) => {
   res.json(buildDashboardSnapshot());
 });
 
+app.get('/api/users', (req, res) => {
+  const users = getAllUserRecords();
+  res.json({ status: 'ok', count: users.length, users });
+});
+
 app.use((err, req, res, next) => {
   console.error('[Express Error]', err.message);
   res.status(err.status || 500).json({ status: 'error', message: err.message || 'Server error' });
@@ -366,10 +403,7 @@ io.on('connection', (socket) => {
   userToSocket.set(defaultId, socket.id);
   socketToUser.set(socket.id, defaultId);
   userConnectedAt.set(socket.id, Date.now());
-  if (!knownUsers.has(defaultId)) {
-    knownUsers.add(defaultId);
-    saveKnownUsers();
-  }
+  upsertUserRecord(defaultId);
   console.log(`[connect] ${socket.id} (${defaultId})`);
   logEvent('connect', `${defaultId} connected`);
 
@@ -385,7 +419,9 @@ io.on('connection', (socket) => {
     if (!token) return;
     const userId = socketToUser.get(socket.id) || socket.id;
     userFcmTokens.set(userId, token);
+    upsertUserRecord(userId, { hasFcmToken: true });
     logEvent('fcm_register', `${userId} registered push token`);
+    emitDashboardUpdate();
   });
 
   socket.on('register', (payload) => {
@@ -403,10 +439,7 @@ io.on('connection', (socket) => {
 
     userToSocket.set(requestedId, socket.id);
     socketToUser.set(socket.id, requestedId);
-    if (!knownUsers.has(requestedId)) {
-      knownUsers.add(requestedId);
-      saveKnownUsers();
-    }
+    upsertUserRecord(requestedId);
     logEvent('register', `${oldId} -> ${requestedId}`);
     socket.emit('registered', {
       userId: requestedId,

@@ -35,9 +35,9 @@
     .nav-btn {
       width: 100%;
       text-align: left;
-      background: #1e2d4f;
-      color: #38bdf8;
-      border: 1px solid #2563eb;
+      background: transparent;
+      color: #94a3b8;
+      border: 1px solid transparent;
       padding: 11px 14px;
       border-radius: 10px;
       font-size: 0.92rem;
@@ -46,7 +46,16 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
+      transition: all 0.15s ease;
     }
+    .nav-btn:hover { background: #1a2440; color: #f1f5f9; }
+    .nav-btn.active {
+      background: #1e2d4f;
+      color: #38bdf8;
+      border-color: #2563eb;
+    }
+    .tab-section { display: none; }
+    .tab-section.active { display: block; }
     .nav-count {
       background: #1e293b;
       color: #cbd5e1;
@@ -218,9 +227,13 @@
 <body>
   <aside class="sidebar">
     <div class="brand">VideoCall <span>Admin</span></div>
-    <button class="nav-btn">
+    <button class="nav-btn active" data-tab="live">
       <span>Live Backend</span>
       <span class="nav-count" id="navOnlineCount">0</span>
+    </button>
+    <button class="nav-btn" data-tab="users">
+      <span>Users</span>
+      <span class="nav-count" id="navUsersCount">0</span>
     </button>
     <div class="sidebar-footer">
       <span id="connPill" class="pill">Live Connected</span>
@@ -230,9 +243,11 @@
 
   <main class="main">
     <div class="topbar">
-      <h1>Live Backend Monitor</h1>
+      <h1 id="pageTitle">Live Backend Monitor</h1>
       <button id="refreshBtn" class="btn">Refresh Data</button>
     </div>
+
+    <section id="tab-live" class="tab-section active">
 
     <div class="kpis">
       <div class="kpi">
@@ -293,12 +308,31 @@
         <div id="eventsContainer" class="events-list"></div>
       </div>
     </div>
+    </section>
+
+    <section id="tab-users" class="tab-section">
+      <div class="card">
+        <h2>All Saved Users (<code>GET /api/users</code>)</h2>
+        <div id="allUsersContainer"></div>
+      </div>
+    </section>
   </main>
 
   <script src="/socket.io/socket.io.js"></script>
   <script>
     const socket = io({ query: { role: 'dashboard' } });
     let lastSnapshot = null;
+
+    document.querySelectorAll('.nav-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const tab = btn.dataset.tab;
+        document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.tab-section').forEach(s => s.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById('tab-' + tab).classList.add('active');
+        document.getElementById('pageTitle').textContent = tab === 'users' ? 'Saved Users List' : 'Live Backend Monitor';
+      });
+    });
 
     function formatDuration(sec) {
       const s = Math.max(0, Math.floor(sec));
@@ -386,6 +420,28 @@
             <thead><tr><th>#</th><th>User ID</th></tr></thead>
             <tbody>
               ${data.waiting.map((w, i) => `<tr><td>${i + 1}</td><td>${escapeHtml(w.userId)}</td></tr>`).join('')}
+            </tbody>
+          </table>`;
+      }
+
+      const allUsers = data.allUsersList || [];
+      document.getElementById('navUsersCount').textContent = allUsers.length;
+      const allUsersEl = document.getElementById('allUsersContainer');
+      if (!allUsers.length) {
+        allUsersEl.innerHTML = '<div class="empty">No users saved yet.</div>';
+      } else {
+        allUsersEl.innerHTML = `
+          <table>
+            <thead><tr><th>#</th><th>User ID</th><th>Status</th><th>Push Token</th><th>First Seen</th><th>Last Seen</th></tr></thead>
+            <tbody>
+              ${allUsers.map((u, i) => `<tr>
+                <td>${i + 1}</td>
+                <td><strong>${escapeHtml(u.userId)}</strong></td>
+                <td><span class="status-tag ${u.online ? 'call' : ''}">${u.online ? 'Online' : 'Offline'}</span></td>
+                <td>${u.hasFcmToken ? 'Ready' : 'Pending'}</td>
+                <td>${new Date(u.firstSeen).toLocaleString()}</td>
+                <td>${new Date(u.lastSeen).toLocaleString()}</td>
+              </tr>`).join('')}
             </tbody>
           </table>`;
       }
