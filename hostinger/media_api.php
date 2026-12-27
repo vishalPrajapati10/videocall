@@ -10,12 +10,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
 }
 
 // ==========================================
-// 1. UPDATE THESE WITH YOUR HOSTINGER MYSQL DETAILS
+// HOSTINGER MYSQL DATABASE DETAILS
 // ==========================================
 $DB_HOST = 'localhost';
-$DB_NAME = 'YOUR_MYSQL_DATABASE_NAME';
-$DB_USER = 'YOUR_MYSQL_USERNAME';
-$DB_PASS = 'YOUR_MYSQL_PASSWORD';
+$DB_NAME = 'u993673116_Video';
+$DB_USER = 'u993673116_VideoUser';
+$DB_PASS = 'Video@321@';
 
 try {
     $pdo = new PDO(
@@ -36,6 +36,20 @@ try {
         file_url TEXT NOT NULL,
         created_at BIGINT NOT NULL
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+    $pdo->exec("CREATE TABLE IF NOT EXISTS chat_users (
+        user_id VARCHAR(64) PRIMARY KEY,
+        last_seen BIGINT NOT NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+    $pdo->exec("CREATE TABLE IF NOT EXISTS chat_messages (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        sender_id VARCHAR(64) NOT NULL,
+        receiver_id VARCHAR(64) NOT NULL,
+        message TEXT NOT NULL,
+        created_at BIGINT NOT NULL,
+        INDEX idx_pair (sender_id, receiver_id, created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 } catch (Exception $e) {
     http_response_code(500);
     echo json_encode(['status' => 'error', 'message' => 'MySQL connection failed: ' . $e->getMessage()]);
@@ -54,6 +68,66 @@ $baseUrl = $scheme . '://' . $_SERVER['HTTP_HOST'] . $baseDir . '/media_uploads'
 $method = $_SERVER['REQUEST_METHOD'];
 $action = $_GET['action'] ?? '';
 
+// ==========================================
+// CHAT ENDPOINTS (MySQL)
+// ==========================================
+if ($action === 'register_user' && $method === 'POST') {
+    $input = json_decode(file_get_contents('php://input'), true) ?: $_POST;
+    $userId = trim($input['userId'] ?? '');
+    if (!$userId) {
+        http_response_code(400);
+        echo json_encode(['status' => 'error', 'message' => 'userId required']);
+        exit;
+    }
+    $now = round(microtime(true) * 1000);
+    $stmt = $pdo->prepare('INSERT INTO chat_users (user_id, last_seen) VALUES (?, ?) ON DUPLICATE KEY UPDATE last_seen = VALUES(last_seen)');
+    $stmt->execute([$userId, $now]);
+    echo json_encode(['status' => 'ok', 'userId' => $userId]);
+    exit;
+}
+
+if ($action === 'users' && $method === 'GET') {
+    $stmt = $pdo->query('SELECT user_id AS userId, last_seen AS lastSeen FROM chat_users ORDER BY last_seen DESC');
+    $users = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    echo json_encode(['status' => 'ok', 'users' => $users]);
+    exit;
+}
+
+if ($action === 'send_message' && $method === 'POST') {
+    $input = json_decode(file_get_contents('php://input'), true) ?: $_POST;
+    $from = trim($input['from'] ?? '');
+    $to = trim($input['to'] ?? '');
+    $text = trim($input['text'] ?? '');
+    if (!$from || !$to || !$text) {
+        http_response_code(400);
+        echo json_encode(['status' => 'error', 'message' => 'from, to, and text required']);
+        exit;
+    }
+    $now = round(microtime(true) * 1000);
+    $stmt = $pdo->prepare('INSERT INTO chat_messages (sender_id, receiver_id, message, created_at) VALUES (?, ?, ?, ?)');
+    $stmt->execute([$from, $to, $text, $now]);
+    echo json_encode(['status' => 'ok', 'id' => $pdo->lastInsertId(), 'createdAt' => $now]);
+    exit;
+}
+
+if ($action === 'messages' && $method === 'GET') {
+    $u1 = trim($_GET['user1'] ?? '');
+    $u2 = trim($_GET['user2'] ?? '');
+    if (!$u1 || !$u2) {
+        http_response_code(400);
+        echo json_encode(['status' => 'error', 'message' => 'user1 and user2 required']);
+        exit;
+    }
+    $stmt = $pdo->prepare('SELECT id, sender_id AS senderId, receiver_id AS receiverId, message AS text, created_at AS createdAt FROM chat_messages WHERE (sender_id = ? AND receiver_id = ?) OR (sender_id = ? AND receiver_id = ?) ORDER BY created_at ASC LIMIT 200');
+    $stmt->execute([$u1, $u2, $u2, $u1]);
+    $messages = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    echo json_encode(['status' => 'ok', 'messages' => $messages]);
+    exit;
+}
+
+// ==========================================
+// PHOTOS & VIDEOS ENDPOINTS (MySQL + Disk)
+// ==========================================
 if ($method === 'GET') {
     $type = strtolower($_GET['type'] ?? '');
     $category = strtolower($_GET['category'] ?? '');
