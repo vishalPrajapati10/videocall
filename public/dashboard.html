@@ -415,7 +415,7 @@
         <div class="card">
           <h2>Normal Photos</h2>
           <div class="api-bar">
-            <span>API: <code>/api/media?type=photo&amp;category=normal</code></span>
+            <span>API: <code>https://appnexustechnology.com/media_api.php?type=photo&amp;category=normal</code></span>
           </div>
           <div class="media-upload-row">
             <input type="file" id="normalPhotoInput" accept="image/*" multiple />
@@ -428,7 +428,7 @@
         <div class="card">
           <h2>Adult Photos</h2>
           <div class="api-bar">
-            <span>API: <code>/api/media?type=photo&amp;category=adult</code></span>
+            <span>API: <code>https://appnexustechnology.com/media_api.php?type=photo&amp;category=adult</code></span>
           </div>
           <div class="media-upload-row">
             <input type="file" id="adultPhotoInput" accept="image/*" multiple />
@@ -446,7 +446,7 @@
         <div class="card">
           <h2>Normal Videos</h2>
           <div class="api-bar">
-            <span>API: <code>/api/media?type=video&amp;category=normal</code></span>
+            <span>API: <code>https://appnexustechnology.com/media_api.php?type=video&amp;category=normal</code></span>
           </div>
           <div class="media-upload-row">
             <input type="file" id="normalVideoInput" accept="video/*" multiple />
@@ -459,7 +459,7 @@
         <div class="card">
           <h2>Adult Videos</h2>
           <div class="api-bar">
-            <span>API: <code>/api/media?type=video&amp;category=adult</code></span>
+            <span>API: <code>https://appnexustechnology.com/media_api.php?type=video&amp;category=adult</code></span>
           </div>
           <div class="media-upload-row">
             <input type="file" id="adultVideoInput" accept="video/*" multiple />
@@ -623,11 +623,12 @@
       if (lastSnapshot) renderSnapshot(lastSnapshot);
     }, 1000);
 
+    const HOSTINGER_MEDIA_API = 'https://appnexustechnology.com/media_api.php';
     let allMediaItems = [];
 
     async function loadMedia() {
       try {
-        const res = await fetch('/api/media');
+        const res = await fetch(HOSTINGER_MEDIA_API);
         const data = await res.json();
         allMediaItems = data.items || [];
         renderAllMedia();
@@ -678,7 +679,7 @@
     }
 
     async function deleteMedia(id) {
-      await fetch(`/api/media/${id}`, { method: 'DELETE' });
+      await fetch(`${HOSTINGER_MEDIA_API}?action=delete&id=${encodeURIComponent(id)}`, { method: 'POST' });
       loadMedia();
     }
 
@@ -699,10 +700,10 @@
           const formData = new FormData();
           formData.append('category', category);
           for (const file of batch) {
-            formData.append('files', file);
+            formData.append('files[]', file);
           }
-          status.textContent = `Uploading ${uploadedTotal + 1}-${Math.min(uploadedTotal + batch.length, files.length)} of ${files.length}...`;
-          const res = await fetch('/api/media/upload', { method: 'POST', body: formData });
+          status.textContent = `Uploading ${uploadedTotal + 1}-${Math.min(uploadedTotal + batch.length, files.length)} of ${files.length} to Hostinger...`;
+          const res = await fetch(HOSTINGER_MEDIA_API, { method: 'POST', body: formData });
           const text = await res.text();
           let data;
           try {
