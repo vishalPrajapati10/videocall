@@ -5,8 +5,6 @@ const fs = require('fs');
 const cors = require('cors');
 const { Server } = require('socket.io');
 const admin = require('firebase-admin');
-const multer = require('multer');
-const mysql = require('mysql2/promise');
 
 // Initialize Firebase Admin SDK safely (supports FIREBASE_SERVICE_ACCOUNT env var or local JSON file)
 let fcmEnabled = false;
@@ -38,50 +36,10 @@ app.use(cors());
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public'), { index: false }));
 
-// Photos & Videos upload storage
-const uploadsDir = path.join(__dirname, 'uploads');
-if (!fs.existsSync(uploadsDir)) {
-  fs.mkdirSync(uploadsDir, { recursive: true });
+const dataDir = path.join(__dirname, 'data');
+if (!fs.existsSync(dataDir)) {
+  fs.mkdirSync(dataDir, { recursive: true });
 }
-app.use('/uploads', express.static(uploadsDir));
-
-const mediaMetaPath = path.join(uploadsDir, 'media.json');
-let mediaItems = [];
-try {
-  if (fs.existsSync(mediaMetaPath)) {
-    mediaItems = JSON.parse(fs.readFileSync(mediaMetaPath, 'utf8'));
-  }
-} catch {
-  mediaItems = [];
-}
-
-function saveMediaMeta() {
-  try {
-    fs.writeFileSync(mediaMetaPath, JSON.stringify(mediaItems, null, 2));
-  } catch (err) {
-    console.error('[Media] Failed to save metadata:', err.message);
-  }
-}
-
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, uploadsDir),
-  filename: (req, file, cb) => {
-    const ext = path.extname(file.originalname || '').toLowerCase();
-    cb(null, `${Date.now()}_${Math.random().toString(36).slice(2, 8)}${ext}`);
-  }
-});
-
-const upload = multer({
-  storage,
-  limits: { fileSize: 50 * 1024 * 1024 },
-  fileFilter: (req, file, cb) => {
-    if (file.mimetype.startsWith('image/') || file.mimetype.startsWith('video/')) {
-      cb(null, true);
-    } else {
-      cb(new Error('Only image and video files are allowed.'));
-    }
-  }
-});
 
 const server = http.createServer(app);
 const io = new Server(server, {
@@ -104,7 +62,7 @@ const pendingCalls = new Map();
 // FCM token registry: userId -> fcmToken
 const userFcmTokens = new Map();
 // Persistent list of all users who have installed/opened the app
-const usersMetaPath = path.join(uploadsDir, 'users.json');
+const usersMetaPath = path.join(dataDir, 'users.json');
 const knownUsers = new Set();
 try {
   if (fs.existsSync(usersMetaPath)) {
@@ -359,58 +317,10 @@ function broadcastStats() {
   emitDashboardUpdate();
 }
 
-// Optional Hostinger Remote MySQL storage (keeps Photos & Videos permanently in u993673116_Video)
-let mysqlPool = null;
-let mysqlEnabled = false;
-async function initMysqlStorage() {
-  const host = String(process.env.MYSQL_HOST || '').trim();
-  const database = String(process.env.MYSQL_DATABASE || 'u993673116_Video').trim();
-  const user = String(process.env.MYSQL_USER || 'u993673116_VideoUser').trim();
-  const password = String(process.env.MYSQL_PASSWORD || 'Video@321@').trim();
-  const port = Number(process.env.MYSQL_PORT || 3306);
-
-  if (!host) {
-    console.log('[MySQL] MYSQL_HOST not set — using local disk storage.');
-    return;
-  }
-  try {
-    mysqlPool = mysql.createPool({
-      host,
-      port,
-      user,
-      password,
-      database,
-      waitForConnections: true,
-      connectionLimit: 5,
-      maxAllowedPacket: 64 * 1024 * 1024
-    });
-    await mysqlPool.query(`CREATE TABLE IF NOT EXISTS media_files (
-      id VARCHAR(64) PRIMARY KEY,
-      type VARCHAR(16) NOT NULL,
-      category VARCHAR(16) NOT NULL DEFAULT 'normal',
-      original_name VARCHAR(255) NOT NULL,
-      filename VARCHAR(255) NOT NULL,
-      mime_type VARCHAR(100) NOT NULL,
-      size BIGINT NOT NULL DEFAULT 0,
-      file_data LONGBLOB,
-      file_url TEXT,
-      created_at BIGINT NOT NULL
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
-    // Ensure file_data column exists if table was created earlier without it
-    await mysqlPool.query('ALTER TABLE media_files ADD COLUMN IF NOT EXISTS file_data LONGBLOB').catch(() => {});
-    mysqlEnabled = true;
-    console.log(`[MySQL] Connected to ${host}/${database}`);
-  } catch (err) {
-    console.error('[MySQL] Connection failed:', err.message);
-  }
-}
-initMysqlStorage();
-
 app.get('/health', (req, res) => {
   res.json({
     status: 'ok',
     fcmEnabled,
-    mysqlEnabled,
     online: userToSocket.size,
     waiting: waitingQueue.length,
     activeCalls: activePairs.size / 2,
@@ -420,191 +330,6 @@ app.get('/health', (req, res) => {
 
 app.get('/api/dashboard', (req, res) => {
   res.json(buildDashboardSnapshot());
-});
-
-function getBaseUrl(req) {
-  const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https').split(',')[0].trim();
-  return `${proto}://${req.get('host')}`;
-}
-
-const HOSTINGER_MEDIA_API = String(process.env.HOSTINGER_MEDIA_API || '').trim().replace(/\/+$/, '');
-
-// Photos & Videos REST API (stores in Hostinger MySQL when MYSQL_HOST is set, else local disk)
-app.get('/api/media', async (req, res) => {
-  const filterType = String(req.query.type || '').toLowerCase();
-  const filterCategory = String(req.query.category || '').toLowerCase();
-  const baseUrl = getBaseUrl(req);
-
-  if (mysqlEnabled && mysqlPool) {
-    try {
-      const where = [];
-      const params = [];
-      if (filterType === 'photo' || filterType === 'video') {
-        where.push('type = ?');
-        params.push(filterType);
-      }
-      if (filterCategory === 'normal' || filterCategory === 'adult') {
-        where.push('category = ?');
-        params.push(filterCategory);
-      }
-      const sql = `SELECT id, type, category, original_name AS originalName, filename, mime_type AS mimeType, size, created_at AS createdAt FROM media_files ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY created_at DESC`;
-      const [rows] = await mysqlPool.query(sql, params);
-      return res.json({
-        status: 'ok',
-        count: rows.length,
-        items: rows.map((row) => ({
-          ...row,
-          url: `${baseUrl}/api/media/file/${row.id}`
-        }))
-      });
-    } catch (err) {
-      return res.status(500).json({ status: 'error', message: 'MySQL fetch failed: ' + err.message });
-    }
-  }
-
-  let filtered = mediaItems;
-  if (filterType === 'photo' || filterType === 'video') {
-    filtered = filtered.filter((item) => item.type === filterType);
-  }
-  if (filterCategory === 'normal' || filterCategory === 'adult') {
-    filtered = filtered.filter((item) => (item.category || 'normal') === filterCategory);
-  }
-
-  res.json({
-    status: 'ok',
-    count: filtered.length,
-    items: filtered.map((item) => ({
-      ...item,
-      category: item.category || 'normal',
-      url: `${baseUrl}/uploads/${item.filename}`
-    }))
-  });
-});
-
-app.get('/api/media/file/:id', async (req, res) => {
-  if (!mysqlEnabled || !mysqlPool) {
-    return res.status(404).send('Not found');
-  }
-  try {
-    const [rows] = await mysqlPool.query(
-      'SELECT mime_type, original_name, file_data FROM media_files WHERE id = ? LIMIT 1',
-      [req.params.id]
-    );
-    if (!rows.length || !rows[0].file_data) {
-      return res.status(404).send('Media not found');
-    }
-    res.setHeader('Content-Type', rows[0].mime_type || 'application/octet-stream');
-    res.setHeader('Cache-Control', 'public, max-age=86400');
-    return res.send(rows[0].file_data);
-  } catch (err) {
-    return res.status(500).send(err.message);
-  }
-});
-
-app.post('/api/media/upload', upload.any(), async (req, res) => {
-  const files = req.files || [];
-  if (!files.length) {
-    return res.status(400).json({ status: 'error', message: 'No photo or video files uploaded.' });
-  }
-  const rawCategory = String(req.body?.category || req.query?.category || 'normal').toLowerCase();
-  const category = rawCategory === 'adult' ? 'adult' : 'normal';
-  const baseUrl = getBaseUrl(req);
-
-  if (mysqlEnabled && mysqlPool) {
-    try {
-      const uploadedItems = [];
-      for (let index = 0; index < files.length; index++) {
-        const file = files[index];
-        const type = file.mimetype.startsWith('video/') ? 'video' : 'photo';
-        const id = `media_${Date.now()}_${index}`;
-        const now = Date.now();
-        const buffer = fs.readFileSync(file.path);
-        const url = `${baseUrl}/api/media/file/${id}`;
-        await mysqlPool.query(
-          'INSERT INTO media_files (id, type, category, original_name, filename, mime_type, size, file_data, file_url, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-          [id, type, category, file.originalname, file.filename, file.mimetype, file.size, buffer, url, now]
-        );
-        fs.unlink(file.path, () => {});
-        uploadedItems.push({
-          id,
-          type,
-          category,
-          originalName: file.originalname,
-          filename: file.filename,
-          mimeType: file.mimetype,
-          size: file.size,
-          url,
-          createdAt: now
-        });
-      }
-      logEvent('media_upload', `Saved ${uploadedItems.length} ${category} file(s) to MySQL`);
-      emitDashboardUpdate();
-      return res.status(201).json({
-        status: 'ok',
-        count: uploadedItems.length,
-        item: uploadedItems[0],
-        items: uploadedItems
-      });
-    } catch (err) {
-      return res.status(500).json({ status: 'error', message: 'MySQL upload failed: ' + err.message });
-    }
-  }
-
-  const uploadedItems = files.map((file, index) => {
-    const type = file.mimetype.startsWith('video/') ? 'video' : 'photo';
-    const item = {
-      id: `media_${Date.now()}_${index}`,
-      type,
-      category,
-      originalName: file.originalname,
-      filename: file.filename,
-      mimeType: file.mimetype,
-      size: file.size,
-      createdAt: Date.now()
-    };
-    mediaItems.unshift(item);
-    return {
-      ...item,
-      url: `${baseUrl}/uploads/${item.filename}`
-    };
-  });
-
-  saveMediaMeta();
-  logEvent('media_upload', `Uploaded ${uploadedItems.length} ${category} file(s)`);
-  emitDashboardUpdate();
-
-  res.status(201).json({
-    status: 'ok',
-    count: uploadedItems.length,
-    item: uploadedItems[0],
-    items: uploadedItems
-  });
-});
-
-app.delete('/api/media/:id', async (req, res) => {
-  if (mysqlEnabled && mysqlPool) {
-    try {
-      const [result] = await mysqlPool.query('DELETE FROM media_files WHERE id = ?', [req.params.id]);
-      if (!result.affectedRows) {
-        return res.status(404).json({ status: 'error', message: 'Media not found.' });
-      }
-      return res.json({ status: 'ok', deletedId: req.params.id });
-    } catch (err) {
-      return res.status(500).json({ status: 'error', message: 'MySQL delete failed: ' + err.message });
-    }
-  }
-
-  const idx = mediaItems.findIndex((m) => m.id === req.params.id);
-  if (idx === -1) {
-    return res.status(404).json({ status: 'error', message: 'Media not found.' });
-  }
-  const [removed] = mediaItems.splice(idx, 1);
-  saveMediaMeta();
-  const filePath = path.join(uploadsDir, removed.filename);
-  if (fs.existsSync(filePath)) {
-    fs.unlinkSync(filePath);
-  }
-  res.json({ status: 'ok', deletedId: removed.id });
 });
 
 app.use((err, req, res, next) => {

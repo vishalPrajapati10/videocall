@@ -13,7 +13,6 @@
       min-height: 100vh;
       display: flex;
     }
-    /* Admin Sidebar */
     .sidebar {
       width: 240px;
       background: #11192e;
@@ -36,9 +35,9 @@
     .nav-btn {
       width: 100%;
       text-align: left;
-      background: transparent;
-      color: #94a3b8;
-      border: 1px solid transparent;
+      background: #1e2d4f;
+      color: #38bdf8;
+      border: 1px solid #2563eb;
       padding: 11px 14px;
       border-radius: 10px;
       font-size: 0.92rem;
@@ -47,13 +46,6 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      transition: all 0.15s ease;
-    }
-    .nav-btn:hover { background: #1a2440; color: #f1f5f9; }
-    .nav-btn.active {
-      background: #1e2d4f;
-      color: #38bdf8;
-      border-color: #2563eb;
     }
     .nav-count {
       background: #1e293b;
@@ -85,7 +77,6 @@
       color: #f87171;
       border-color: #7f1d1d;
     }
-    /* Main Content */
     .main {
       flex: 1;
       padding: 22px;
@@ -101,7 +92,6 @@
       margin-bottom: 20px;
     }
     .topbar h1 { font-size: 1.35rem; font-weight: 700; }
-    .topbar-actions { display: flex; gap: 10px; align-items: center; }
     button.btn, a.btn {
       background: #2563eb;
       color: #fff;
@@ -114,11 +104,7 @@
       text-decoration: none;
       display: inline-block;
     }
-    a.btn.secondary, button.btn.secondary { background: #334155; }
-    button.btn.danger { background: #dc2626; padding: 6px 10px; font-size: 0.78rem; }
-    .tab-section { display: none; }
-    .tab-section.active { display: block; }
-
+    a.btn.secondary { background: #334155; }
     .kpis {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
@@ -212,94 +198,6 @@
     .event-time { color: #64748b; font-size: 0.78rem; }
     .empty { color: #64748b; font-size: 0.85rem; padding: 12px 0; }
 
-    /* Media Tab */
-    .api-bar {
-      background: #0b1020;
-      border: 1px solid #1e293b;
-      border-radius: 8px;
-      padding: 10px 12px;
-      font-size: 0.82rem;
-      color: #94a3b8;
-      margin-bottom: 14px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 8px;
-    }
-    .api-bar code { color: #38bdf8; }
-    .media-upload-row {
-      display: flex;
-      gap: 10px;
-      align-items: center;
-      flex-wrap: wrap;
-      margin-bottom: 16px;
-    }
-    .media-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
-      gap: 14px;
-    }
-    .media-item {
-      background: #0b1020;
-      border: 1px solid #1e293b;
-      border-radius: 10px;
-      padding: 10px;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-    .media-item img, .media-item video {
-      width: 100%;
-      height: 150px;
-      object-fit: cover;
-      border-radius: 8px;
-      background: #020617;
-    }
-    .media-meta { font-size: 0.78rem; color: #cbd5e1; word-break: break-all; }
-    .media-actions { display: flex; gap: 6px; flex-wrap: wrap; }
-    select.cat-select {
-      background: #1e293b;
-      color: #f1f5f9;
-      border: 1px solid #334155;
-      border-radius: 8px;
-      padding: 8px 12px;
-      font-size: 0.85rem;
-      font-weight: 600;
-    }
-    .filter-pills {
-      display: flex;
-      gap: 8px;
-      margin-bottom: 14px;
-      flex-wrap: wrap;
-    }
-    .filter-pill {
-      background: #1e293b;
-      color: #94a3b8;
-      border: 1px solid #334155;
-      padding: 6px 14px;
-      border-radius: 999px;
-      font-size: 0.8rem;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    .filter-pill.active {
-      background: #2563eb;
-      color: #fff;
-      border-color: #2563eb;
-    }
-    .cat-badge {
-      display: inline-block;
-      padding: 2px 8px;
-      border-radius: 999px;
-      font-size: 0.7rem;
-      font-weight: 700;
-      text-transform: uppercase;
-      width: fit-content;
-    }
-    .cat-badge.normal { background: #14532d; color: #4ade80; }
-    .cat-badge.adult { background: #7f1d1d; color: #fca5a5; }
-
     @media (max-width: 780px) {
       body { flex-direction: column; }
       .sidebar {
@@ -320,17 +218,9 @@
 <body>
   <aside class="sidebar">
     <div class="brand">VideoCall <span>Admin</span></div>
-    <button class="nav-btn active" data-tab="live">
+    <button class="nav-btn">
       <span>Live Backend</span>
       <span class="nav-count" id="navOnlineCount">0</span>
-    </button>
-    <button class="nav-btn" data-tab="photos">
-      <span>Photos</span>
-      <span class="nav-count" id="navPhotosCount">0</span>
-    </button>
-    <button class="nav-btn" data-tab="videos">
-      <span>Videos</span>
-      <span class="nav-count" id="navVideosCount">0</span>
     </button>
     <div class="sidebar-footer">
       <span id="connPill" class="pill">Live Connected</span>
@@ -340,161 +230,75 @@
 
   <main class="main">
     <div class="topbar">
-      <h1 id="pageTitle">Live Backend Monitor</h1>
-      <div class="topbar-actions">
-        <button id="refreshBtn" class="btn">Refresh Data</button>
+      <h1>Live Backend Monitor</h1>
+      <button id="refreshBtn" class="btn">Refresh Data</button>
+    </div>
+
+    <div class="kpis">
+      <div class="kpi">
+        <div class="kpi-label">Online Users</div>
+        <div class="kpi-value" id="kpiOnline">0</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Active Calls</div>
+        <div class="kpi-value" id="kpiActiveCalls">0</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Waiting Queue</div>
+        <div class="kpi-value" id="kpiWaiting">0</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Total Calls</div>
+        <div class="kpi-value" id="kpiTotalCalls">0</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Total Messages</div>
+        <div class="kpi-value" id="kpiTotalMessages">0</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Server Uptime</div>
+        <div class="kpi-value" id="kpiUptime">00:00:00</div>
       </div>
     </div>
 
-    <!-- TAB 1: LIVE BACKEND -->
-    <section id="tab-live" class="tab-section active">
-      <div class="kpis">
-        <div class="kpi">
-          <div class="kpi-label">Online Users</div>
-          <div class="kpi-value" id="kpiOnline">0</div>
-        </div>
-        <div class="kpi">
-          <div class="kpi-label">Active Calls</div>
-          <div class="kpi-value" id="kpiActiveCalls">0</div>
-        </div>
-        <div class="kpi">
-          <div class="kpi-label">Waiting Queue</div>
-          <div class="kpi-value" id="kpiWaiting">0</div>
-        </div>
-        <div class="kpi">
-          <div class="kpi-label">Total Calls</div>
-          <div class="kpi-value" id="kpiTotalCalls">0</div>
-        </div>
-        <div class="kpi">
-          <div class="kpi-label">Total Messages</div>
-          <div class="kpi-value" id="kpiTotalMessages">0</div>
-        </div>
-        <div class="kpi">
-          <div class="kpi-label">Server Uptime</div>
-          <div class="kpi-value" id="kpiUptime">00:00:00</div>
-        </div>
+    <div class="quota-card">
+      <div class="quota-header">
+        <strong>Render Free Plan Quota (750 hrs / month)</strong>
+        <span id="quotaText" class="status-tag">0.00 hrs used / 750 hrs left (0%)</span>
       </div>
-
-      <div class="quota-card">
-        <div class="quota-header">
-          <strong>Render Free Plan Quota (750 hrs / month)</strong>
-          <span id="quotaText" class="status-tag">0.00 hrs used / 750 hrs left (0%)</span>
-        </div>
-        <div class="quota-bar-bg">
-          <div id="quotaBarFill" class="quota-bar-fill"></div>
-        </div>
-        <div class="quota-sub">Tracks active runtime against Render's 750 free hours/month limit (resets on redeploy/sleep).</div>
+      <div class="quota-bar-bg">
+        <div id="quotaBarFill" class="quota-bar-fill"></div>
       </div>
+      <div class="quota-sub">Tracks active runtime against Render's 750 free hours/month limit (resets on redeploy/sleep).</div>
+    </div>
 
-      <div class="grid">
-        <div class="card">
-          <h2>Live Online Users</h2>
-          <div id="usersContainer"></div>
-        </div>
-        <div class="card">
-          <h2>Active Calls</h2>
-          <div id="callsContainer"></div>
-        </div>
+    <div class="grid">
+      <div class="card">
+        <h2>Live Online Users</h2>
+        <div id="usersContainer"></div>
       </div>
-
-      <div class="grid">
-        <div class="card">
-          <h2>Random Waiting Queue</h2>
-          <div id="waitingContainer"></div>
-        </div>
-        <div class="card">
-          <h2>Recent Live Events</h2>
-          <div id="eventsContainer" class="events-list"></div>
-        </div>
+      <div class="card">
+        <h2>Active Calls</h2>
+        <div id="callsContainer"></div>
       </div>
-    </section>
+    </div>
 
-    <!-- TAB 2: PHOTOS -->
-    <section id="tab-photos" class="tab-section">
-      <div class="grid">
-        <div class="card">
-          <h2>Normal Photos</h2>
-          <div class="api-bar">
-            <span>API: <code>https://appnexustechnology.com/media_api.php?type=photo&amp;category=normal</code></span>
-          </div>
-          <div class="media-upload-row">
-            <input type="file" id="normalPhotoInput" accept="image/*" multiple />
-            <button id="uploadNormalPhotoBtn" class="btn">Upload Normal Photos</button>
-            <span id="normalPhotoStatus" class="quota-sub" style="margin-top:0;"></span>
-          </div>
-          <div id="normalPhotosGrid" class="media-grid"></div>
-        </div>
-
-        <div class="card">
-          <h2>Adult Photos</h2>
-          <div class="api-bar">
-            <span>API: <code>https://appnexustechnology.com/media_api.php?type=photo&amp;category=adult</code></span>
-          </div>
-          <div class="media-upload-row">
-            <input type="file" id="adultPhotoInput" accept="image/*" multiple />
-            <button id="uploadAdultPhotoBtn" class="btn">Upload Adult Photos</button>
-            <span id="adultPhotoStatus" class="quota-sub" style="margin-top:0;"></span>
-          </div>
-          <div id="adultPhotosGrid" class="media-grid"></div>
-        </div>
+    <div class="grid">
+      <div class="card">
+        <h2>Random Waiting Queue</h2>
+        <div id="waitingContainer"></div>
       </div>
-    </section>
-
-    <!-- TAB 3: VIDEOS -->
-    <section id="tab-videos" class="tab-section">
-      <div class="grid">
-        <div class="card">
-          <h2>Normal Videos</h2>
-          <div class="api-bar">
-            <span>API: <code>https://appnexustechnology.com/media_api.php?type=video&amp;category=normal</code></span>
-          </div>
-          <div class="media-upload-row">
-            <input type="file" id="normalVideoInput" accept="video/*" multiple />
-            <button id="uploadNormalVideoBtn" class="btn">Upload Normal Videos</button>
-            <span id="normalVideoStatus" class="quota-sub" style="margin-top:0;"></span>
-          </div>
-          <div id="normalVideosGrid" class="media-grid"></div>
-        </div>
-
-        <div class="card">
-          <h2>Adult Videos</h2>
-          <div class="api-bar">
-            <span>API: <code>https://appnexustechnology.com/media_api.php?type=video&amp;category=adult</code></span>
-          </div>
-          <div class="media-upload-row">
-            <input type="file" id="adultVideoInput" accept="video/*" multiple />
-            <button id="uploadAdultVideoBtn" class="btn">Upload Adult Videos</button>
-            <span id="adultVideoStatus" class="quota-sub" style="margin-top:0;"></span>
-          </div>
-          <div id="adultVideosGrid" class="media-grid"></div>
-        </div>
+      <div class="card">
+        <h2>Recent Live Events</h2>
+        <div id="eventsContainer" class="events-list"></div>
       </div>
-    </section>
+    </div>
   </main>
 
   <script src="/socket.io/socket.io.js"></script>
   <script>
     const socket = io({ query: { role: 'dashboard' } });
     let lastSnapshot = null;
-
-    // Tab switching
-    const titles = {
-      live: 'Live Backend Monitor',
-      photos: 'Photos Admin',
-      videos: 'Videos Admin'
-    };
-
-    document.querySelectorAll('.nav-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const tab = btn.dataset.tab;
-        document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
-        document.querySelectorAll('.tab-section').forEach(s => s.classList.remove('active'));
-        btn.classList.add('active');
-        document.getElementById('tab-' + tab).classList.add('active');
-        document.getElementById('pageTitle').textContent = titles[tab];
-        if (tab === 'photos' || tab === 'videos') loadMedia();
-      });
-    });
 
     function formatDuration(sec) {
       const s = Math.max(0, Math.floor(sec));
@@ -616,128 +420,11 @@
     document.getElementById('refreshBtn').addEventListener('click', async () => {
       const res = await fetch('/api/dashboard');
       renderSnapshot(await res.json());
-      loadMedia();
     });
 
     setInterval(() => {
       if (lastSnapshot) renderSnapshot(lastSnapshot);
     }, 1000);
-
-    const HOSTINGER_MEDIA_API = 'https://appnexustechnology.com/media_api.php';
-    let allMediaItems = [];
-
-    async function loadMedia() {
-      try {
-        const res = await fetch(HOSTINGER_MEDIA_API);
-        const data = await res.json();
-        allMediaItems = data.items || [];
-        renderAllMedia();
-      } catch (err) {
-        console.error(err);
-      }
-    }
-
-    function renderAllMedia() {
-      const photos = allMediaItems.filter(i => i.type === 'photo');
-      const videos = allMediaItems.filter(i => i.type === 'video');
-
-      document.getElementById('navPhotosCount').textContent = photos.length;
-      document.getElementById('navVideosCount').textContent = videos.length;
-
-      renderMediaGrid('normalPhotosGrid', photos.filter(i => (i.category || 'normal') === 'normal'), 'No normal photos uploaded yet.');
-      renderMediaGrid('adultPhotosGrid', photos.filter(i => i.category === 'adult'), 'No adult photos uploaded yet.');
-      renderMediaGrid('normalVideosGrid', videos.filter(i => (i.category || 'normal') === 'normal'), 'No normal videos uploaded yet.');
-      renderMediaGrid('adultVideosGrid', videos.filter(i => i.category === 'adult'), 'No adult videos uploaded yet.');
-    }
-
-    function renderMediaGrid(containerId, items, emptyText) {
-      const grid = document.getElementById(containerId);
-      if (!items.length) {
-        grid.innerHTML = `<div class="empty">${emptyText}</div>`;
-        return;
-      }
-      grid.innerHTML = items.map(item => {
-        const cat = (item.category || 'normal').toLowerCase() === 'adult' ? 'adult' : 'normal';
-        return `
-        <div class="media-item">
-          ${item.type === 'video'
-            ? `<video src="${escapeHtml(item.url)}" controls></video>`
-            : `<img src="${escapeHtml(item.url)}" alt="${escapeHtml(item.originalName)}" />`}
-          <span class="cat-badge ${cat}">${cat}</span>
-          <div class="media-meta">${escapeHtml(item.originalName)}</div>
-          <div class="media-actions">
-            <a class="btn secondary" href="${escapeHtml(item.url)}" target="_blank" style="padding:6px 10px;font-size:0.78rem;">Open</a>
-            <button class="btn secondary" onclick="copyUrl('${escapeHtml(item.url)}')" style="padding:6px 10px;font-size:0.78rem;">Copy URL</button>
-            <button class="btn danger" onclick="deleteMedia('${escapeHtml(item.id)}')">Delete</button>
-          </div>
-        </div>`;
-      }).join('');
-    }
-
-    function copyUrl(url) {
-      navigator.clipboard?.writeText(url);
-    }
-
-    async function deleteMedia(id) {
-      await fetch(`${HOSTINGER_MEDIA_API}?action=delete&id=${encodeURIComponent(id)}`, { method: 'POST' });
-      loadMedia();
-    }
-
-    async function uploadFile(inputId, category, statusId) {
-      const input = document.getElementById(inputId);
-      const status = document.getElementById(statusId);
-      if (!input.files || !input.files.length) {
-        status.textContent = 'Select one or more files first.';
-        return;
-      }
-      const files = Array.from(input.files);
-      const batchSize = 5;
-      let uploadedTotal = 0;
-
-      try {
-        for (let i = 0; i < files.length; i += batchSize) {
-          const batch = files.slice(i, i + batchSize);
-          const formData = new FormData();
-          formData.append('category', category);
-          for (const file of batch) {
-            formData.append('files[]', file);
-          }
-          status.textContent = `Uploading ${uploadedTotal + 1}-${Math.min(uploadedTotal + batch.length, files.length)} of ${files.length} to Hostinger...`;
-          const res = await fetch(HOSTINGER_MEDIA_API, { method: 'POST', body: formData });
-          const text = await res.text();
-          let data;
-          try {
-            data = JSON.parse(text);
-          } catch {
-            throw new Error(`Server returned HTTP ${res.status}`);
-          }
-          if (data.status !== 'ok') {
-            throw new Error(data.message || 'Upload failed');
-          }
-          uploadedTotal += data.count || batch.length;
-        }
-        status.textContent = `Uploaded ${uploadedTotal} file(s) (${category})!`;
-        input.value = '';
-        loadMedia();
-      } catch (err) {
-        status.textContent = 'Error: ' + err.message;
-      }
-    }
-
-    document.getElementById('uploadNormalPhotoBtn').addEventListener('click', () => {
-      uploadFile('normalPhotoInput', 'normal', 'normalPhotoStatus');
-    });
-    document.getElementById('uploadAdultPhotoBtn').addEventListener('click', () => {
-      uploadFile('adultPhotoInput', 'adult', 'adultPhotoStatus');
-    });
-    document.getElementById('uploadNormalVideoBtn').addEventListener('click', () => {
-      uploadFile('normalVideoInput', 'normal', 'normalVideoStatus');
-    });
-    document.getElementById('uploadAdultVideoBtn').addEventListener('click', () => {
-      uploadFile('adultVideoInput', 'adult', 'adultVideoStatus');
-    });
-
-    loadMedia();
   </script>
 </body>
 </html>
