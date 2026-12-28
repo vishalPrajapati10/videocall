@@ -395,6 +395,7 @@ io.on('connection', (socket) => {
   }
 
   const queryUserId = String(socket.handshake.query?.userId || '').trim();
+  const queryDisplayName = String(socket.handshake.query?.displayName || '').trim();
   const defaultId = queryUserId || generateUserId();
   const previousSocketId = userToSocket.get(defaultId);
   if (previousSocketId && previousSocketId !== socket.id) {
@@ -403,7 +404,7 @@ io.on('connection', (socket) => {
   userToSocket.set(defaultId, socket.id);
   socketToUser.set(socket.id, defaultId);
   userConnectedAt.set(socket.id, Date.now());
-  upsertUserRecord(defaultId);
+  upsertUserRecord(defaultId, queryDisplayName ? { displayName: queryDisplayName } : {});
   console.log(`[connect] ${socket.id} (${defaultId})`);
   logEvent('connect', `${defaultId} connected`);
 
@@ -426,6 +427,7 @@ io.on('connection', (socket) => {
 
   socket.on('register', (payload) => {
     const requestedId = String(payload?.userId || '').trim();
+    const displayName = String(payload?.displayName || '').trim();
     if (!requestedId) return;
 
     const existingSocketId = userToSocket.get(requestedId);
@@ -439,7 +441,7 @@ io.on('connection', (socket) => {
 
     userToSocket.set(requestedId, socket.id);
     socketToUser.set(socket.id, requestedId);
-    upsertUserRecord(requestedId);
+    upsertUserRecord(requestedId, displayName ? { displayName } : {});
     logEvent('register', `${oldId} -> ${requestedId}`);
     socket.emit('registered', {
       userId: requestedId,
