@@ -61,6 +61,8 @@ const socketToUser = new Map();
 const pendingCalls = new Map();
 // FCM token registry: userId -> fcmToken
 const userFcmTokens = new Map();
+// Global group chat history (last 50 messages)
+const globalChatHistory = [];
 // Persistent list of all users who have installed/opened the app
 const usersMetaPath = path.join(dataDir, 'users.json');
 const userRecords = new Map(); // userId -> { userId, firstSeen, lastSeen, hasFcmToken }
@@ -634,6 +636,30 @@ io.on('connection', (socket) => {
       from: fromUserId,
       text: String(payload.text).slice(0, 500)
     });
+  });
+
+  socket.on('join_global_chat', () => {
+    socket.emit('global_chat_history', { messages: globalChatHistory });
+  });
+
+  socket.on('global_chat_message', (payload) => {
+    const text = String(payload?.text || '').trim().slice(0, 1000);
+    if (!text) return;
+    const senderId = socketToUser.get(socket.id) || socket.id;
+    const senderName = String(payload?.senderName || userRecords.get(senderId)?.displayName || senderId).trim();
+    const msg = {
+      id: `g_${Date.now()}`,
+      senderId,
+      senderName,
+      text,
+      timestamp: Date.now()
+    };
+    globalChatHistory.push(msg);
+    if (globalChatHistory.length > 50) globalChatHistory.shift();
+    totalMessagesCount++;
+    logEvent('global_chat', `${senderName}: ${text.slice(0, 40)}`);
+    emitDashboardUpdate();
+    io.emit('global_chat_message', msg);
   });
 
   socket.on('private_message', (payload) => {
